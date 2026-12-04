@@ -1,0 +1,48 @@
+name: Deploy web UI
+
+# Đăng giao diện (index.html) lên GitHub Pages. App trên điện thoại tự tải bản mới từ đây.
+on:
+  push:
+    branches: [main]
+    paths:
+      - app/src/main/assets/index.html
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build site
+        run: |
+          mkdir -p _site/lib
+          cp app/src/main/assets/index.html _site/index.html
+          curl -fsSL -o _site/lib/pdf.min.js https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js
+          curl -fsSL -o _site/lib/pdf.worker.min.js https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js
+          curl -fsSL -o _site/lib/mammoth.browser.min.js https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js
+          sha=$(sha256sum _site/index.html | cut -d' ' -f1)
+          printf '{"files":{"index.html":"%s"}}\n' "$sha" > _site/version.json
+          cat _site/version.json
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
