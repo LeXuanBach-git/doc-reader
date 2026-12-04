@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
@@ -34,6 +35,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Nơi đăng giao diện mới nhất (GitHub Pages của kho chứa). */
         const val UPDATE_BASE = "https://lexuanbach-git.github.io/doc-reader/"
+        /** Nơi đăng APK mới (GitHub Releases của kho chứa). */
+        const val RELEASES_API = "https://api.github.com/repos/LeXuanBach-git/doc-reader/releases/latest"
         private val SAFE_NAME = Regex("^[A-Za-z0-9._-]+$")
     }
 
@@ -49,7 +52,16 @@ class MainActivity : ComponentActivity() {
     private var pendingName: String? = null
 
     private var fileCallback: ValueCallback<Array<Uri>>? = null
-    private val pickFile = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    /** Chọn file qua hộp thoại hệ thống, xin giữ quyền đọc + ghi để "Lưu" ghi thẳng vào file gốc */
+    private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            } catch (e: Exception) {
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            }
+            web.evaluateJavascript("window.appPicked && window.appPicked(${JSONObject.quote(uri.toString())})", null)
+        }
         fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null)
         fileCallback = null
     }
@@ -78,17 +90,30 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun saveFile(name: String, mime: String, base64: String) {
             val bytes = try { Base64.decode(base64, Base64.DEFAULT) } catch (e: Exception) { return }
-            runOnUiThread {
-                pendingSave = bytes
-                val i = Intent(Intent.ACTION_CREATE_DOCUMENT)
-                    .addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType(mime)
-                    .putExtra(Intent.EXTRA_TITLE, safeName(name))
-                try { saveDoc.launch(i) } catch (e: Exception) {
-                    pendingSave = null
-                    web.evaluateJavascript("window.appSaved && window.appSaved('error')", null)
+            runOnUiThread { saveAs(name, mime, bytes) }
+        }
+
+        /** Ghi thẳng vào file gốc; nếu file gốc chỉ cho đọc (ví dụ mở từ Zalo) thì hỏi nơi lưu bản mới */
+        @JavascriptInterface
+        fun writeFile(uri: String, name: String, mime: String, base64: String) {
+            val bytes = try { Base64.decode(base64, Base64.DEFAULT) } catch (e: Exception) { return }
+            Thread {
+                var ok = false
+                val u = Uri.parse(uri)
+                if (u.scheme == "content") {
+                    for (m in arrayOf("wt", "rwt")) {
+                        try {
+                            val os = contentResolver.openOutputStream(u, m)
+                            if (os != null) { os.use { it.write(bytes) }; ok = true; break }
+                        } catch (e: Exception) {}
+                    }
                 }
-            }
+                if (ok) runOnUiThread { web.evaluateJavascript("window.appSaved && window.appSaved('ok-src')", null) }
+                else runOnUiThread {
+                    web.evaluateJavascript("window.appSaved && window.appSaved('fallback')", null)
+                    saveAs(name, mime, bytes)
+                }
+            }.start()
         }
 
         @JavascriptInterface
@@ -112,7 +137,137 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
-        fun version(): Int = 2
+        fun version(): Int = 4
+
+        @JavascriptInterface
+        fun appVersion(): Long = currentVersion()
+
+        @JavascriptInterface
+        fun checkUpdate() = checkApkUpdate(true)
+
+        @JavascriptInterface
+        fun installUpdate() = runOnUiThread { startInstall() }
+    }
+
+    // ---------- Cập nhật APK ngay trong app (từ GitHub Releases) ----------
+
+    private var apkUrl: String? = null
+    private var wantInstall = false
+    private var apkChecked = false
+    @Volatile private var downloading = false
+
+    private fun js(code: String) = runOnUiThread { web.evaluateJavascript(code, null) }
+
+    private fun currentVersion(): Long {
+        val info = packageManager.getPackageInfo(packageName, 0)
+        return if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+    }
+
+    /** Hỏi GitHub bản APK mới nhất; nếu số phiên bản lớn hơn bản đang cài thì báo cho trang. */
+    private fun checkApkUpdate(manual: Boolean) {
+        Thread {
+            try {
+                val c = URL(RELEASES_API).openConnection() as HttpURLConnection
+                c.connectTimeout = 8000
+                c.readTimeout = 15000
+                c.setRequestProperty("Accept", "application/vnd.github+json")
+                if (c.responseCode != 200) {
+                    if (manual) js("window.appApkState && window.appApkState('none')")
+                    return@Thread
+                }
+                val j = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
+                val latest = j.optString("tag_name").removePrefix("v").toLongOrNull()
+                val assets = j.optJSONArray("assets")
+                var url: String? = null
+                if (assets != null) for (i in 0 until assets.length()) {
+                    val a = assets.getJSONObject(i)
+                    if (a.optString("name").endsWith(".apk")) { url = a.optString("browser_download_url"); break }
+                }
+                if (latest != null && url != null && latest > currentVersion()) {
+                    apkUrl = url
+                    js("window.appApkUpdate && window.appApkUpdate($latest)")
+                } else if (manual) {
+                    js("window.appApkState && window.appApkState('latest')")
+                }
+            } catch (e: Exception) {
+                if (manual) js("window.appApkState && window.appApkState('error')")
+            }
+        }.start()
+    }
+
+    /** Tải APK rồi mở trình cài đặt của Android; người dùng chỉ cần bấm "Cập nhật". */
+    private fun startInstall() {
+        val url = apkUrl ?: run { checkApkUpdate(true); return }
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            wantInstall = true
+            js("window.appApkState && window.appApkState('permission')")
+            try {
+                startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            } catch (e: Exception) {
+                js("window.appApkState && window.appApkState('error')")
+            }
+            return
+        }
+        if (downloading) return
+        downloading = true
+        Thread {
+            try {
+                val dir = File(cacheDir, "apk").apply { mkdirs() }
+                val f = File(dir, "update.apk")
+                val c = URL(url).openConnection() as HttpURLConnection
+                c.connectTimeout = 10000
+                c.readTimeout = 30000
+                c.instanceFollowRedirects = true
+                if (c.responseCode != 200) throw Exception("HTTP ${c.responseCode}")
+                val total = c.contentLengthLong
+                var done = 0L
+                var last = -1
+                c.inputStream.use { input ->
+                    f.outputStream().use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buf); if (n < 0) break
+                            out.write(buf, 0, n); done += n
+                            if (total > 0) {
+                                val pct = (done * 100 / total).toInt()
+                                if (pct != last) { last = pct; js("window.appApkProgress && window.appApkProgress($pct)") }
+                            }
+                        }
+                    }
+                }
+                val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
+                val i = Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                js("window.appApkState && window.appApkState('ready')")
+                runOnUiThread { startActivity(i) }
+            } catch (e: Exception) {
+                js("window.appApkState && window.appApkState('error')")
+            } finally {
+                downloading = false
+            }
+        }.start()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Quay lại từ màn hình cấp quyền "cài ứng dụng không xác định" thì cài tiếp
+        if (wantInstall && (Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls())) {
+            wantInstall = false
+            startInstall()
+        }
+    }
+
+    private fun saveAs(name: String, mime: String, bytes: ByteArray) {
+        pendingSave = bytes
+        val i = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(mime)
+            .putExtra(Intent.EXTRA_TITLE, safeName(name))
+        try { saveDoc.launch(i) } catch (e: Exception) {
+            pendingSave = null
+            web.evaluateJavascript("window.appSaved && window.appSaved('error')", null)
+        }
     }
 
     private fun safeName(n: String): String =
@@ -162,6 +317,7 @@ class MainActivity : ComponentActivity() {
             override fun onPageFinished(view: WebView, url: String) {
                 pageReady = true
                 deliverPending()
+                if (!apkChecked) { apkChecked = true; checkApkUpdate(false) }
             }
         }
 
@@ -174,7 +330,7 @@ class MainActivity : ComponentActivity() {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = callback
                 return try {
-                    pickFile.launch("*/*"); true
+                    pickFile.launch(arrayOf("*/*")); true
                 } catch (e: Exception) {
                     fileCallback = null; false
                 }
@@ -308,7 +464,8 @@ class MainActivity : ComponentActivity() {
         if (!pageReady) return
         pendingName = null
         val arg = JSONObject.quote(name)
-        web.evaluateJavascript("window.openFromApp && window.openFromApp($arg)", null)
+        val src = JSONObject.quote(incomingUri?.toString() ?: "")
+        web.evaluateJavascript("window.openFromApp && window.openFromApp($arg, $src || null)", null)
     }
 
     private fun displayName(uri: Uri): String {
