@@ -1,6 +1,6 @@
 # Đọc tài liệu – app Android
 
-App đọc file **PDF**, **Word (.docx)** và **.txt** trên điện thoại Android 8 trở lên.
+App đọc file **PDF**, **Word (.docx, .doc)**, **Excel (.xlsx, .xls, .csv)** và **.txt** trên điện thoại Android 8 trở lên.
 
 - Hiện trong mục **“Mở bằng…”** và **“Chia sẻ”** của Zalo, Tệp, Gmail…
 - Đọc được khi **không có mạng**, file không gửi đi đâu.
@@ -8,7 +8,15 @@ App đọc file **PDF**, **Word (.docx)** và **.txt** trên điện thoại And
 - Word: hiển thị chữ, hình, bảng; đổi cỡ chữ; mục lục theo tiêu đề.
 - Danh sách 8 file mở gần đây. Nút Back của điện thoại quay về màn hình chính.
 
-Chưa đọc được file `.doc` đời cũ (hãy lưu lại thành .docx hoặc PDF).
+- **Ghi chú** trên PDF và Word: bút vẽ với bảng màu đầy đủ, tẩy, ô chữ (đậm, nghiêng, gạch chân,
+  phông có chân Times New Roman / không chân Arial, cỡ chữ, màu), hoàn tác. Ghi chú được lưu trong app.
+- **Soạn thảo Word**: bấm nút “Sửa” để gõ, đổi kiểu tiêu đề, phông, cỡ, màu chữ, tô nền, căn lề,
+  danh sách, thụt lề, chèn bảng và ảnh, hoàn tác / làm lại; lưu ra file **.docx** mở được bằng Word.
+- **Excel**: xem và sửa ô, nhiều trang tính, thêm dòng / cột / trang; lưu lại file (.xlsx, .xls, .csv).
+
+Giới hạn: file `.doc` đời cũ chỉ đọc được chữ và bảng (không có định dạng, ảnh) và lưu lại thành `.docx`.
+Excel không tự tính lại công thức (Excel / Google Sheets sẽ tính khi mở file). Soạn thảo Word không có
+chia trang, đầu trang / chân trang, chú thích hay theo dõi thay đổi.
 
 ---
 

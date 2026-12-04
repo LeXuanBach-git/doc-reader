@@ -1,11 +1,15 @@
 package vn.docreader
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.util.Base64
+import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -15,6 +19,7 @@ import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.FileProvider
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
 import java.io.File
@@ -48,6 +53,70 @@ class MainActivity : ComponentActivity() {
         fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null)
         fileCallback = null
     }
+
+    /** Lưu file do trang gửi (ví dụ Excel đã sửa) vào nơi người dùng chọn */
+    private var pendingSave: ByteArray? = null
+    private val saveDoc = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val bytes = pendingSave
+        pendingSave = null
+        val uri = r.data?.data
+        val result = when {
+            r.resultCode != Activity.RESULT_OK || uri == null -> "cancel"
+            bytes == null -> "error"
+            else -> try {
+                contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) }
+                "ok"
+            } catch (e: Exception) {
+                "error"
+            }
+        }
+        web.evaluateJavascript("window.appSaved && window.appSaved('$result')", null)
+    }
+
+    /** Cầu nối cho trang: window.AndroidBridge.saveFile / shareFile */
+    inner class Bridge {
+        @JavascriptInterface
+        fun saveFile(name: String, mime: String, base64: String) {
+            val bytes = try { Base64.decode(base64, Base64.DEFAULT) } catch (e: Exception) { return }
+            runOnUiThread {
+                pendingSave = bytes
+                val i = Intent(Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType(mime)
+                    .putExtra(Intent.EXTRA_TITLE, safeName(name))
+                try { saveDoc.launch(i) } catch (e: Exception) {
+                    pendingSave = null
+                    web.evaluateJavascript("window.appSaved && window.appSaved('error')", null)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun shareFile(name: String, mime: String, base64: String) {
+            try {
+                val bytes = Base64.decode(base64, Base64.DEFAULT)
+                val dir = File(cacheDir, "share").apply { mkdirs() }
+                dir.listFiles()?.forEach { it.delete() }
+                val f = File(dir, safeName(name))
+                f.writeBytes(bytes)
+                val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.files", f)
+                val send = Intent(Intent.ACTION_SEND)
+                    .setType(mime)
+                    .putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                send.clipData = ClipData.newRawUri(f.name, uri)
+                runOnUiThread { startActivity(Intent.createChooser(send, "Chia sẻ")) }
+            } catch (e: Exception) {
+                runOnUiThread { web.evaluateJavascript("window.appSaved && window.appSaved('error')", null) }
+            }
+        }
+
+        @JavascriptInterface
+        fun version(): Int = 2
+    }
+
+    private fun safeName(n: String): String =
+        n.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001f]"), "_").take(120).ifBlank { "tai-lieu" }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -124,6 +193,7 @@ class MainActivity : ComponentActivity() {
             }
         })
 
+        web.addJavascriptInterface(Bridge(), "AndroidBridge")
         handleIntent(intent)
         web.loadUrl("https://appassets.androidplatform.net/assets/index.html")
         checkForUpdate()
