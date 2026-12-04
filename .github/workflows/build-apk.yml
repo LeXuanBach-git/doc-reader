@@ -1,7 +1,14 @@
 name: Build APK
 
+# Chỉ cần APK mới khi phần khung app (Kotlin, manifest, biểu tượng...) thay đổi.
+# Sửa giao diện (index.html) thì app tự cập nhật qua GitHub Pages, không build APK.
 on:
   push:
+    paths-ignore:
+      - app/src/main/assets/index.html
+      - .github/workflows/pages.yml
+      - logo/**
+      - README.md
   workflow_dispatch:
 
 jobs:
@@ -19,11 +26,25 @@ jobs:
       - name: Accept Android licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
+      # Lấy khoá ký cố định từ Secrets (nếu đã thêm), để cài đè được lên bản cũ
+      - name: Decode signing key
+        env:
+          KS: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/docreader.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/docreader.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Chưa có secret KEYSTORE_BASE64: APK sẽ ký bằng khoá tạm, không cài đè được lên bản cũ."
+          fi
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.14.3
 
       - name: Build APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: gradle assembleRelease --no-daemon
 
       - uses: actions/upload-artifact@v4
