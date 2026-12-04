@@ -34,8 +34,10 @@ jobs:
           curl -fsSL -o _site/lib/pdf.min.js https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js
           curl -fsSL -o _site/lib/pdf.worker.min.js https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js
           curl -fsSL -o _site/lib/mammoth.browser.min.js https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js
-          sha=$(sha256sum _site/index.html | cut -d' ' -f1)
-          printf '{"files":{"index.html":"%s"}}\n' "$sha" > _site/version.json
+          curl -fsSL -o _site/xlsx.full.min.js https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js
+          h1=$(sha256sum _site/index.html | cut -d' ' -f1)
+          h2=$(sha256sum _site/xlsx.full.min.js | cut -d' ' -f1)
+          printf '{"files":{"index.html":"%s","xlsx.full.min.js":"%s"}}\n' "$h1" "$h2" > _site/version.json
           cat _site/version.json
 
       - uses: actions/configure-pages@v5

@@ -4,3 +4,5 @@ app/build/
 local.properties
 .idea/
 *.iml
+app/src/main/assets/lib/
+app/src/main/assets/xlsx.full.min.js
