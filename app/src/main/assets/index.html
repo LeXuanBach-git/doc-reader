@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#00463c">
+<title>Đọc tài liệu</title>
+<style>
+/* VOICE: calm, practical reading tool, Vietnamese
+   IDEA: a transit-style reading desk: green home platform, white paper sheets
+   PICTURE: stacked PDF / Word sheets on the home band; the document itself in reader
+   COLOUR and TYPE: deep green #00463c, lime-white #e6f5c8, coral #ff6f59; Inter Tight + Inter
+   LAYOUT: home = band with open button + recent list; reader = sticky bar, pages, page pill */
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--bg:light-dark(#f3f5f2,#0d1513);--card:light-dark(#fff,#16211e);--ink:light-dark(#0f1d19,#e7eee9);--mute:light-dark(#5b6b65,#9aaba4);--line:light-dark(#dfe5e1,#26332f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;line-height:1.05;text-wrap:balance;margin:0}
+button,select,input{font:inherit;color:inherit}
+button{min-height:44px;border-radius:12px;border:0;cursor:pointer}
+button:focus-visible,label:focus-visible,input:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#home{min-height:100dvh}
+.hero{background:var(--g);color:#fff;padding:clamp(28px,6vw,64px) max(5vw,16px) clamp(32px,6vw,72px)}
+.hero-in{max-width:1080px;margin:auto;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:32px;align-items:center}
+.hero h1{font-size:clamp(34px,7vw,52px)}
+.hero p{color:var(--lime);max-width:34ch;margin:14px 0 26px;font-size:17px}
+.open{display:inline-flex;align-items:center;gap:10px;background:var(--coral);color:#1b0d09;font-weight:600;padding:14px 22px;border-radius:14px;cursor:pointer;font-size:17px;min-height:52px}
+.open:hover{filter:brightness(1.06)}
+.fmt{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
+.fmt span{border:1px solid #ffffff40;border-radius:99px;padding:3px 12px;font-size:13px;color:var(--lime)}
+.art{width:100%;max-width:420px;justify-self:center;aspect-ratio:1.15}
+.drop{outline:3px dashed var(--lime);outline-offset:-12px}
+@media(max-width:600px){.hero-in{grid-template-columns:1fr}.art{max-width:300px;order:-1;margin-bottom:-8px}}
+</style>
+<main id="home">
+<section class="hero" id="hero">
+ <div class="hero-in">
+  <div>
+   <h1>Đọc tài liệu Word và PDF ngay trên điện thoại</h1>
+   <p>Mở file từ máy hoặc từ Zalo, đọc từng trang, phóng to, đổi cỡ chữ. Không cần mạng, file không gửi đi đâu cả.</p>
+   <label class="open" tabindex="0" id="openBtn">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    Mở tài liệu
+    <input type="file" id="file" hidden>
+   </label>
+   <div class="fmt"><span>.pdf</span><span>.docx</span><span>.txt</span></div>
+  </div>
+  <svg class="art" viewBox="0 0 420 365" aria-hidden="true">
+   <defs><linearGradient id="pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#e9efe9"/></linearGradient>
+   <g id="ln"><rect width="150" height="9" rx="4.5" fill="#c9d6cf"/></g></defs>
+   <ellipse cx="210" cy="345" rx="170" ry="14" fill="#00000030"/>
+   <g transform="rotate(-8 140 190)"><rect x="40" y="50" width="200" height="270" rx="14" fill="url(#pg)"/><rect x="40" y="50" width="200" height="54" rx="14" fill="#ff6f59"/><rect x="40" y="86" width="200" height="18" fill="#ff6f59"/>
+    <text x="62" y="86" font-family="Inter Tight,sans-serif" font-weight="700" font-size="24" fill="#1b0d09">PDF</text>
+    <use href="#ln" x="62" y="130"/><use href="#ln" x="62" y="152"/><use href="#ln" x="62" y="174" transform="scale(1)"/><rect x="62" y="206" width="156" height="90" rx="8" fill="#e6f5c8"/><path d="M72 286l36-42 26 26 22-18 52 34z" fill="#00463c" opacity=".55"/></g>
+   <g transform="rotate(6 290 190)"><rect x="180" y="40" width="200" height="270" rx="14" fill="url(#pg)"/><rect x="180" y="40" width="200" height="54" rx="14" fill="#2b6cb0"/><rect x="180" y="76" width="200" height="18" fill="#2b6cb0"/>
+    <text x="202" y="76" font-family="Inter Tight,sans-serif" font-weight="700" font-size="24" fill="#fff">DOCX</text>
+    <rect x="202" y="118" width="110" height="14" rx="7" fill="#1d3b33"/><use href="#ln" x="202" y="146"/><use href="#ln" x="202" y="166"/><use href="#ln" x="202" y="186"/><use href="#ln" x="202" y="206"/><use href="#ln" x="202" y="226"/><rect x="202" y="246" width="96" height="9" rx="4.5" fill="#c9d6cf"/>
+    <rect x="200" y="272" width="160" height="2" fill="#ffffff80"/></g>
+   <circle cx="356" cy="300" r="30" fill="#e6f5c8"/><path d="M344 300l9 9 17-19" stroke="#00463c" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>
+ </div>
+</section>
+
+<style>
+.recent{max-width:1080px;margin:auto;padding:28px max(5vw,16px) 48px}
+.recent h2{font-size:22px;margin-bottom:14px}
+.list{display:grid;gap:10px}
+.item{display:flex;align-items:center;gap:14px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;text-align:left;width:100%}
+.item:hover{border-color:var(--g)}
+.badge{flex:none;width:44px;height:52px;border-radius:8px;display:grid;place-items:center;font:700 11px "Inter Tight",sans-serif;color:#fff}
+.b-pdf{background:var(--coral);color:#1b0d09}.b-docx{background:#2b6cb0}.b-txt{background:#5b6b65}
+.meta{flex:1}.meta b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.meta small{color:var(--mute);font-size:13px}
+.del{flex:none;width:44px;background:none;color:var(--mute)}
+.empty{color:var(--mute);background:var(--card);border:1px dashed var(--line);border-radius:14px;padding:22px;text-align:center}
+.note{color:var(--mute);font-size:13px;margin-top:18px}
+</style>
+<style>
+.zalo{max-width:1080px;margin:auto;padding:28px max(5vw,16px) 0}
+.zalo h2{font-size:22px;margin-bottom:6px}
+.zalo>p{color:var(--mute);margin:0 0 14px;max-width:62ch}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+.tabs button{background:var(--card);border:1px solid var(--line);padding:0 18px;font-weight:600}
+.tabs button[aria-selected=true]{background:var(--g);color:#fff;border-color:var(--g)}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:10px;counter-reset:s}
+.steps li{counter-increment:s;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px 12px 58px;position:relative}
+.steps li::before{content:counter(s);position:absolute;left:14px;top:12px;width:30px;height:30px;border-radius:50%;background:var(--lime);color:var(--g);font:700 15px/30px "Inter Tight",sans-serif;text-align:center}
+.steps b{font-weight:600}
+</style>
+<section class="zalo" id="zalo">
+ <h2>Mở file ngay từ Zalo</h2>
+ <p>Không cần tải về trước. Làm như sau:</p>
+ <ol class="steps">
+  <li>Trong cuộc trò chuyện Zalo, chạm vào file PDF hoặc Word.</li>
+  <li>Chọn <b>Mở bằng ứng dụng khác</b> (hoặc <b>Chia sẻ</b>).</li>
+  <li>Chọn <b>Đọc tài liệu</b>. Nếu muốn lần sau tự mở bằng app này, chọn <b>Luôn luôn</b>.</li>
+ </ol>
+</section>
+
+<section class="recent">
+ <h2>Mở gần đây</h2>
+ <div class="list" id="recent"></div>
+ <p class="note">File .doc đời cũ chưa đọc được: hãy lưu lại thành .docx hoặc PDF.</p>
+</section>
+</main>
+
+<style>
+#reader{min-height:100dvh}
+.bar{position:sticky;top:0;z-index:5;background:var(--g);color:#fff;display:flex;align-items:center;gap:6px;padding:6px 8px;padding-top:max(6px,env(safe-area-inset-top))}
+.bar button{background:transparent;color:#fff;min-width:44px;display:grid;place-items:center;padding:0 8px}
+.bar button:hover{background:#ffffff1a}
+.title{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 4px}
+.tools{display:flex;align-items:center;gap:2px}
+.lvl{font-size:13px;color:var(--lime);min-width:46px;text-align:center;font-variant-numeric:tabular-nums}
+.status{text-align:center;color:var(--mute);padding:48px 16px}
+.prog{height:4px;background:var(--line);border-radius:4px;max-width:260px;margin:14px auto 0;overflow:hidden}.prog i{display:block;height:100%;width:30%;background:var(--coral);animation:sl 1.1s infinite ease-in-out}
+@keyframes sl{0%{transform:translateX(-100%)}100%{transform:translateX(340%)}}
+</style>
+<section id="reader" hidden>
+ <header class="bar">
+  <button id="back" aria-label="Quay lại"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <div class="title" id="docTitle"></div>
+  <div class="tools">
+   <button id="minus" aria-label="Thu nhỏ"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+   <span class="lvl" id="lvl">100%</span>
+   <button id="plus" aria-label="Phóng to"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+   <button id="tocBtn" aria-label="Mục lục" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M4 12h11M4 18h14"/></svg></button>
+  </div>
+ </header>
+ <div id="status" class="status" hidden></div>
+
+<style>
+#pdfView{padding:12px 8px 96px;display:flex;flex-direction:column;align-items:center;gap:12px;overflow-x:auto}
+.page{background:#fff;box-shadow:0 1px 3px #0003,0 6px 18px #0000001a;position:relative;flex:none}
+.page canvas{display:block;width:100%;height:100%}
+.page::after{content:attr(data-n);position:absolute;right:8px;bottom:6px;font-size:11px;color:#999}
+.pill{position:fixed;left:50%;transform:translateX(-50%);bottom:max(16px,env(safe-area-inset-bottom));z-index:6;display:flex;align-items:center;gap:4px;background:var(--g);color:#fff;border-radius:99px;padding:4px;box-shadow:0 6px 20px #0004}
+.pill button{background:transparent;color:#fff;border-radius:99px;min-width:44px}
+.pill input{width:3.2em;text-align:center;background:#ffffff1f;border:0;border-radius:8px;height:36px;font-size:16px;color:#fff}
+.pill span{font-size:14px;padding-right:6px;white-space:nowrap;font-variant-numeric:tabular-nums}
+</style>
+ <div id="pdfView" hidden></div>
+ <form class="pill" id="pill" hidden>
+  <button type="button" id="prev" aria-label="Trang trước">‹</button>
+  <input id="pageIn" inputmode="numeric" aria-label="Số trang"><span id="pageTot">/ 0</span>
+  <button type="button" id="next" aria-label="Trang sau">›</button>
+ </form>
+
+<style>
+#docView{padding:16px 12px 64px}
+.paper{max-width:760px;margin:auto;background:var(--card);color:var(--ink);border-radius:6px;box-shadow:0 1px 3px #0002;padding:clamp(20px,5vw,56px);font-size:var(--fs,17px);line-height:1.7;overflow-wrap:anywhere}
+.paper h1,.paper h2,.paper h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.2;margin:1.4em 0 .5em}
+.paper h1{font-size:1.6em}.paper h2{font-size:1.35em}.paper h3{font-size:1.15em}
+.paper img{max-width:100%;height:auto}
+.paper table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%;font-size:.9em}
+.paper td,.paper th{border:1px solid var(--line);padding:6px 8px;vertical-align:top}
+.paper pre{white-space:pre-wrap;font:inherit;margin:0}
+.toc{position:fixed;inset:0;z-index:9;background:#0007;display:flex;justify-content:flex-end}
+.toc nav{width:min(340px,86vw);height:100%;overflow:auto;background:var(--card);padding:16px;padding-top:max(16px,env(safe-area-inset-top))}
+.toc h2{font-size:20px;margin:4px 0 12px}
+.toc a{display:block;padding:10px 6px;color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line)}
+.toc a.l2{padding-left:20px}.toc a.l3{padding-left:34px;font-size:15px;color:var(--mute)}
+</style>
+ <div id="docView" hidden><article class="paper" id="paper"></article></div>
+ <div class="toc" id="toc" hidden><nav id="tocNav" aria-label="Mục lục"></nav></div>
+</section>
+
+<script src="lib/pdf.min.js"></script>
+<script src="lib/mammoth.browser.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const kind=n=>{const e=n.toLowerCase().split('.').pop();return e==='pdf'?'pdf':e==='docx'?'docx':e==='txt'?'txt':e==='doc'?'doc':'?'};
+const size=b=>b<1e6?Math.max(1,Math.round(b/1024))+' KB':(b/1048576).toFixed(1)+' MB';
+const when=t=>{const d=new Date(t);return d.toLocaleDateString('vi-VN')+' '+d.toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'})};
+if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='lib/pdf.worker.min.js';
+
+/* ---------- recent files (IndexedDB, optional) ---------- */
+let db=null;
+const idb=()=>new Promise(res=>{try{const r=indexedDB.open('docreader',1);r.onupgradeneeded=()=>r.result.createObjectStore('f',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});
+const tx=(mode,fn)=>new Promise(res=>{if(!db)return res(null);try{const t=db.transaction('f',mode);const r=fn(t.objectStore('f'));t.oncomplete=()=>res(r&&r.result);t.onerror=()=>res(null)}catch(e){res(null)}});
+async function listRecent(){const all=await tx('readonly',s=>s.getAll())||[];return all.sort((a,b)=>b.t-a.t)}
+async function saveRecent(file){
+ const id=file.name+'|'+file.size;
+ await tx('readwrite',s=>s.put({id,name:file.name,size:file.size,t:Date.now(),blob:file}));
+ const all=await listRecent();for(const r of all.slice(8))await tx('readwrite',s=>s.delete(r.id));
+}
+async function drawRecent(){
+ const all=await listRecent(),el=$('recent');
+ if(!all.length){el.innerHTML='<div class="empty">Chưa có tài liệu nào. Nhấn <b>Mở tài liệu</b> để chọn file PDF hoặc Word trong máy.</div>';return}
+ el.innerHTML=all.map(r=>{const k=kind(r.name);return `<div class="item"><button class="item" style="border:0;padding:0;background:none" data-open="${esc(r.id)}"><span class="badge b-${k}">${k.toUpperCase()}</span><span class="meta"><b>${esc(r.name)}</b><small>${size(r.size)} · ${when(r.t)}</small></span></button><button class="del" data-del="${esc(r.id)}" aria-label="Xoá khỏi danh sách">✕</button></div>`}).join('');
+}
+$('recent').addEventListener('click',async e=>{
+ const o=e.target.closest('[data-open]'),d=e.target.closest('[data-del]');
+ if(d){await tx('readwrite',s=>s.delete(d.dataset.del));drawRecent();return}
+ if(o){const r=await tx('readonly',s=>s.get(o.dataset.open));if(r)openFile(new File([r.blob],r.name),true)}
+});
+
+/* ---------- navigation ---------- */
+let mode=null,cleanup=()=>{};
+function show(reader){$('home').hidden=reader;$('reader').hidden=!reader;window.scrollTo(0,0)}
+function status(html){const s=$('status');s.hidden=!html;s.innerHTML=html||''}
+function goHome(){cleanup();cleanup=()=>{};mode=null;['pdfView','pill','docView','toc','tocBtn'].forEach(i=>$(i).hidden=true);$('pdfView').innerHTML='';$('paper').innerHTML='';show(false);drawRecent();if(location.hash)history.replaceState(null,'',' ')}
+$('back').onclick=goHome;
+$('openBtn').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click()}});
+$('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)openFile(f)};
+const hero=$('hero');
+['dragenter','dragover'].forEach(t=>hero.addEventListener(t,e=>{e.preventDefault();hero.classList.add('drop')}));
+['dragleave','drop'].forEach(t=>hero.addEventListener(t,e=>{e.preventDefault();hero.classList.remove('drop')}));
+hero.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)openFile(f)});
+
+/* nhận dạng theo nội dung file: file từ Zalo đôi khi mất đuôi hoặc có tên lạ */
+async function sniff(file){
+ try{
+  const b=new Uint8Array(await file.slice(0,8).arrayBuffer());
+  const s=String.fromCharCode(...b);
+  if(s.startsWith('%PDF'))return 'pdf';
+  if(b[0]===0x50&&b[1]===0x4b&&b[2]===3&&b[3]===4){const k=kind(file.name);return k==='pdf'||k==='txt'?'docx':(k==='?'||k==='doc'?'docx':k)}
+  if(b[0]===0xd0&&b[1]===0xcf&&b[2]===0x11&&b[3]===0xe0)return 'doc';
+ }catch(e){}
+ const k=kind(file.name);
+ if(k!=='?')return k;
+ return /^text\//.test(file.type)?'txt':'?';
+}
+document.querySelectorAll('.tabs button').forEach(t=>t.onclick=()=>{
+ document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',x===t));
+ document.querySelectorAll('.steps').forEach(s=>s.hidden=s.dataset.os!==t.dataset.os);
+});
+
+
+async function openFile(file,fromRecent){
+ const k=await sniff(file);
+ show(true);$('docTitle').textContent=file.name;
+ if(k==='doc'||k==='?'){status(`<p>Chưa hỗ trợ định dạng này.</p><p>Hãy dùng file <b>.pdf</b>, <b>.docx</b> hoặc <b>.txt</b>. File .doc cũ có thể mở bằng Word rồi “Lưu thành” .docx.</p>`);return}
+ status('<p>Đang mở tài liệu…</p><div class="prog"><i></i></div>');
+ try{
+  if(k==='pdf')await openPdf(file);else await openDoc(file,k);
+  status('');if(!fromRecent)saveRecent(file);
+ }catch(err){status(`<p>Không mở được file này.</p><p style="font-size:14px">${esc(err&&err.message||err)}</p>`)}
+}
+
+/* ---------- PDF ---------- */
+let pdf=null,zoom=1,pages=[],io=null,cur=1;
+async function openPdf(file){
+ if(!window.pdfjsLib)throw new Error('Thiếu thư viện PDF trong app. Hãy build lại app.');
+ mode='pdf';zoom=1;cur=1;
+ const data=new Uint8Array(await file.arrayBuffer());
+ const task=pdfjsLib.getDocument({data});
+ task.onProgress=p=>{if(p.total)status(`<p>Đang đọc… ${Math.round(p.loaded/p.total*100)}%</p>`)};
+ pdf=await task.promise;
+ const first=(await pdf.getPage(1)).getViewport({scale:1});
+ const v=$('pdfView');v.innerHTML='';pages=[];
+ for(let i=1;i<=pdf.numPages;i++){const d=document.createElement('div');d.className='page';d.dataset.n=i;d._w=first.width;d._h=first.height;v.appendChild(d);pages.push(d)}
+ v.hidden=false;$('pill').hidden=false;$('pageTot').textContent='/ '+pdf.numPages;$('pageIn').value=1;
+ layout();
+ const onScroll=()=>{const mid=innerHeight/2;let best=1;for(const p of pages){const r=p.getBoundingClientRect();if(r.top<=mid){best=+p.dataset.n}else break}if(best!==cur){cur=best;if(document.activeElement!==$('pageIn'))$('pageIn').value=cur}};
+ addEventListener('scroll',onScroll,{passive:true});
+ const onResize=()=>layout();addEventListener('resize',onResize);
+ cleanup=()=>{removeEventListener('scroll',onScroll);removeEventListener('resize',onResize);if(io)io.disconnect();if(pdf)pdf.destroy();pdf=null};
+}
+function baseW(){return Math.min(document.documentElement.clientWidth-16,900)}
+function layout(){
+ if(io)io.disconnect();
+ const w=baseW()*zoom;
+ for(const p of pages){p.style.width=w+'px';p.style.height=(w*p._h/p._w)+'px';p._done=false;p.innerHTML=''}
+ $('lvl').textContent=Math.round(zoom*100)+'%';
+ io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)render(e.target)}),{rootMargin:'800px 0px'});
+ pages.forEach(p=>io.observe(p));
+}
+async function render(el){
+ if(el._done||!pdf)return;el._done=true;
+ const doc=pdf,page=await doc.getPage(+el.dataset.n);
+ const v1=page.getViewport({scale:1});
+ if(Math.abs(v1.width/v1.height-el._w/el._h)>.01){el._w=v1.width;el._h=v1.height;el.style.height=(parseFloat(el.style.width)*v1.height/v1.width)+'px'}
+ const css=parseFloat(el.style.width),dpr=Math.min(devicePixelRatio||1,2),vp=page.getViewport({scale:css/v1.width*dpr});
+ const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;
+ try{await page.render({canvasContext:c.getContext('2d'),viewport:vp}).promise}catch(e){el._done=false;return}
+ if(doc!==pdf)return;el.innerHTML='';el.appendChild(c);
+}
+function goPage(n){n=Math.max(1,Math.min(pages.length,n|0));pages[n-1].scrollIntoView({block:'start'});window.scrollBy(0,-60);cur=n;$('pageIn').value=n}
+$('prev').onclick=()=>goPage(cur-1);$('next').onclick=()=>goPage(cur+1);
+$('pill').onsubmit=e=>{e.preventDefault();goPage(+$('pageIn').value||1);$('pageIn').blur()};
+$('pageIn').onfocus=e=>e.target.select();
+
+/* ---------- Word / text ---------- */
+let fs=17;
+try{fs=+localStorage.getItem('dr-fs')||17}catch(e){}
+async function openDoc(file,k){
+ mode='doc';const paper=$('paper');
+ if(k==='docx'){
+  if(!window.mammoth)throw new Error('Thiếu thư viện Word trong app. Hãy build lại app.');
+  const r=await mammoth.convertToHtml({arrayBuffer:await file.arrayBuffer()},{convertImage:mammoth.images.imgElement(img=>img.read('base64').then(b=>({src:'data:'+img.contentType+';base64,'+b})))});
+  paper.innerHTML=r.value||'<p>(Tài liệu trống)</p>';
+  paper.querySelectorAll('script,iframe,object,embed').forEach(n=>n.remove());
+  paper.querySelectorAll('*').forEach(n=>{for(const a of [...n.attributes])if(/^on/i.test(a.name))n.removeAttribute(a.name)});
+  paper.querySelectorAll('a[href]').forEach(a=>{if(/^\s*javascript:/i.test(a.getAttribute('href')))a.removeAttribute('href');else a.target='_blank'});
+ }else{
+  const pre=document.createElement('pre');pre.textContent=await file.text();paper.innerHTML='';paper.appendChild(pre);
+ }
+ $('docView').hidden=false;setFs(fs);buildToc();
+}
+function setFs(v){fs=Math.max(12,Math.min(30,v));$('paper').style.setProperty('--fs',fs+'px');$('lvl').textContent=fs+'px';try{localStorage.setItem('dr-fs',fs)}catch(e){}}
+function buildToc(){
+ const hs=[...$('paper').querySelectorAll('h1,h2,h3')];
+ $('tocBtn').hidden=hs.length<2;
+ $('tocNav').innerHTML='<h2>Mục lục</h2>'+hs.map((h,i)=>{h.id='h'+i;return `<a href="#" data-h="${i}" class="l${h.tagName[1]}">${esc(h.textContent.trim()||'(Không tên)')}</a>`}).join('');
+}
+$('tocBtn').onclick=()=>$('toc').hidden=false;
+$('toc').onclick=e=>{const a=e.target.closest('[data-h]');if(a){e.preventDefault();const h=$('h'+a.dataset.h);$('toc').hidden=true;h.scrollIntoView({block:'start'});window.scrollBy(0,-64);return}if(e.target===$('toc'))$('toc').hidden=true};
+
+/* ---------- zoom buttons ---------- */
+const steps=[.5,.75,1,1.25,1.5,2,2.5,3];
+function zoomBy(dir){
+ if(mode==='pdf'){const keep=cur;let i=steps.findIndex(s=>s>=zoom-.001);i=Math.max(0,Math.min(steps.length-1,i+dir));zoom=steps[i];layout();goPage(keep)}
+ else if(mode==='doc')setFs(fs+dir*2);
+}
+$('plus').onclick=()=>zoomBy(1);$('minus').onclick=()=>zoomBy(-1);
+addEventListener('keydown',e=>{
+ if($('reader').hidden||e.target.tagName==='INPUT')return;
+ if(e.key==='Escape'){if(!$('toc').hidden)$('toc').hidden=true;else goHome()}
+ if(mode==='pdf'&&(e.key==='ArrowRight'||e.key==='PageDown')){e.preventDefault();goPage(cur+1)}
+ if(mode==='pdf'&&(e.key==='ArrowLeft'||e.key==='PageUp')){e.preventDefault();goPage(cur-1)}
+ if(e.key==='+'||e.key==='=')zoomBy(1);if(e.key==='-')zoomBy(-1);
+});
+
+/* ---------- cầu nối với app Android ---------- */
+window.openFromApp=async name=>{
+ show(true);$('docTitle').textContent=name;status('<p>Đang nhận file…</p><div class="prog"><i></i></div>');
+ try{const r=await fetch('/incoming/file?t='+Date.now());if(!r.ok)throw new Error('Không đọc được file từ ứng dụng gửi.');
+  const b=await r.blob();cleanup();cleanup=()=>{};['pdfView','pill','docView','toc','tocBtn'].forEach(i=>$(i).hidden=true);
+  openFile(new File([b],name,{type:b.type}));
+ }catch(e){status(`<p>Không mở được file.</p><p style="font-size:14px">${esc(e.message||e)}</p>`)}
+};
+window.appBack=()=>{if(!$('toc').hidden){$('toc').hidden=true;return true}if(!$('reader').hidden){goHome();return true}return false};
+idb().then(d=>{db=d;drawRecent()});
+}
+</script>
+</body>
+</html>

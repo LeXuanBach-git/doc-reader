@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#00594c"/><stop offset="1" stop-color="#00342b"/></linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#eef4ef"/></linearGradient>
+    <radialGradient id="iris" cx=".5" cy=".7" r=".7"><stop offset="0" stop-color="#2fae8c"/><stop offset=".55" stop-color="#0f5c4c"/><stop offset="1" stop-color="#062a23"/></radialGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="224" fill="url(#bg)"/>
+  <path d="M318,196 H658 L778,316 V840 a40,40 0 0 1 -40,40 H318 a40,40 0 0 1 -40,-40 V236 a40,40 0 0 1 40,-40 Z" fill="#00140f" opacity=".28"/>
+  <path d="M302,170 H642 L762,290 V814 a40,40 0 0 1 -40,40 H302 a40,40 0 0 1 -40,-40 V210 a40,40 0 0 1 40,-40 Z" fill="url(#paper)"/>
+  <path d="M642,170 V250 a40,40 0 0 0 40,40 H762 Z" fill="#ff6f59"/>
+  <g id="eye">
+    <ellipse cx="418" cy="470" rx="62" ry="76" fill="url(#iris)"/>
+    <ellipse cx="418" cy="470" rx="62" ry="76" fill="none" stroke="#04201b" stroke-width="8" opacity=".5"/>
+    <circle cx="438" cy="440" r="22" fill="#ffffff"/>
+    <circle cx="400" cy="502" r="10" fill="#ffffff" opacity=".9"/>
+    <path d="M366,392 Q352,372 344,366" stroke="#00463c" stroke-width="14" stroke-linecap="round" fill="none"/>
+  </g>
+  <use href="#eye" transform="translate(1024,0) scale(-1,1)"/>
+  <ellipse cx="370" cy="580" rx="44" ry="22" fill="#ff8f80" opacity=".6"/>
+  <ellipse cx="654" cy="580" rx="44" ry="22" fill="#ff8f80" opacity=".6"/>
+  <path d="M478,566 Q512,600 546,566" stroke="#00463c" stroke-width="16" stroke-linecap="round" fill="none"/>
+  <rect x="322" y="660" width="380" height="26" rx="13" fill="#00463c"/>
+  <rect x="322" y="716" width="380" height="22" rx="11" fill="#b9cec4"/>
+  <rect x="322" y="766" width="250" height="22" rx="11" fill="#b9cec4"/>
+</svg>
