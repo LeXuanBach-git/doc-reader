@@ -52,7 +52,16 @@ class MainActivity : ComponentActivity() {
     private var pendingName: String? = null
 
     private var fileCallback: ValueCallback<Array<Uri>>? = null
-    private val pickFile = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    /** Chọn file qua hộp thoại hệ thống, xin giữ quyền đọc + ghi để "Lưu" ghi thẳng vào file gốc */
+    private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            } catch (e: Exception) {
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            }
+            web.evaluateJavascript("window.appPicked && window.appPicked(${JSONObject.quote(uri.toString())})", null)
+        }
         fileCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null)
         fileCallback = null
     }
@@ -81,17 +90,30 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun saveFile(name: String, mime: String, base64: String) {
             val bytes = try { Base64.decode(base64, Base64.DEFAULT) } catch (e: Exception) { return }
-            runOnUiThread {
-                pendingSave = bytes
-                val i = Intent(Intent.ACTION_CREATE_DOCUMENT)
-                    .addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType(mime)
-                    .putExtra(Intent.EXTRA_TITLE, safeName(name))
-                try { saveDoc.launch(i) } catch (e: Exception) {
-                    pendingSave = null
-                    web.evaluateJavascript("window.appSaved && window.appSaved('error')", null)
+            runOnUiThread { saveAs(name, mime, bytes) }
+        }
+
+        /** Ghi thẳng vào file gốc; nếu file gốc chỉ cho đọc (ví dụ mở từ Zalo) thì hỏi nơi lưu bản mới */
+        @JavascriptInterface
+        fun writeFile(uri: String, name: String, mime: String, base64: String) {
+            val bytes = try { Base64.decode(base64, Base64.DEFAULT) } catch (e: Exception) { return }
+            Thread {
+                var ok = false
+                val u = Uri.parse(uri)
+                if (u.scheme == "content") {
+                    for (m in arrayOf("wt", "rwt")) {
+                        try {
+                            val os = contentResolver.openOutputStream(u, m)
+                            if (os != null) { os.use { it.write(bytes) }; ok = true; break }
+                        } catch (e: Exception) {}
+                    }
                 }
-            }
+                if (ok) runOnUiThread { web.evaluateJavascript("window.appSaved && window.appSaved('ok-src')", null) }
+                else runOnUiThread {
+                    web.evaluateJavascript("window.appSaved && window.appSaved('fallback')", null)
+                    saveAs(name, mime, bytes)
+                }
+            }.start()
         }
 
         @JavascriptInterface
@@ -115,7 +137,7 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
-        fun version(): Int = 3
+        fun version(): Int = 4
 
         @JavascriptInterface
         fun appVersion(): Long = currentVersion()
@@ -236,6 +258,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun saveAs(name: String, mime: String, bytes: ByteArray) {
+        pendingSave = bytes
+        val i = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(mime)
+            .putExtra(Intent.EXTRA_TITLE, safeName(name))
+        try { saveDoc.launch(i) } catch (e: Exception) {
+            pendingSave = null
+            web.evaluateJavascript("window.appSaved && window.appSaved('error')", null)
+        }
+    }
+
     private fun safeName(n: String): String =
         n.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001f]"), "_").take(120).ifBlank { "tai-lieu" }
 
@@ -296,7 +330,7 @@ class MainActivity : ComponentActivity() {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = callback
                 return try {
-                    pickFile.launch("*/*"); true
+                    pickFile.launch(arrayOf("*/*")); true
                 } catch (e: Exception) {
                     fileCallback = null; false
                 }
@@ -430,7 +464,8 @@ class MainActivity : ComponentActivity() {
         if (!pageReady) return
         pendingName = null
         val arg = JSONObject.quote(name)
-        web.evaluateJavascript("window.openFromApp && window.openFromApp($arg)", null)
+        val src = JSONObject.quote(incomingUri?.toString() ?: "")
+        web.evaluateJavascript("window.openFromApp && window.openFromApp($arg, $src || null)", null)
     }
 
     private fun displayName(uri: Uri): String {

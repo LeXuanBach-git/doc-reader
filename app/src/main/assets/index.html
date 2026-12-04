@@ -135,6 +135,7 @@ button:focus-visible,label:focus-visible,input:focus-visible{outline:3px solid v
    <span class="lvl" id="lvl">100%</span>
    <button id="plus" aria-label="Phóng to"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
    <button id="editBtn" aria-label="Sửa văn bản" aria-pressed="false" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M4 12h7M4 17h5"/><path d="M14 20l1-3.5 5.5-5.5a1.8 1.8 0 0 1 2.5 2.5L17.5 19z"/></svg></button>
+   <button id="saveBtn" aria-label="Lưu vào file" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/></svg></button>
    <button id="noteBtn" aria-label="Ghi chú" aria-pressed="false" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
    <button id="tocBtn" aria-label="Mục lục" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M4 12h11M4 18h14"/></svg></button>
   </div>
@@ -247,7 +248,7 @@ button:focus-visible,label:focus-visible,input:focus-visible{outline:3px solid v
 .ann{position:absolute;inset:0;pointer-events:none;z-index:2}
 .ann canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .tl{position:absolute;inset:0}
-#reader[data-tool=pen] .ann canvas,#reader[data-tool=erase] .ann canvas{pointer-events:auto;touch-action:none}
+#reader[data-tool=pen] .ann canvas,#reader[data-tool=erase] .ann canvas{pointer-events:auto;touch-action:pinch-zoom}
 #reader[data-tool=erase] .ann canvas{cursor:cell}
 #reader[data-tool=text] .ann{pointer-events:auto;cursor:text}
 .tbw{position:absolute}
@@ -347,8 +348,8 @@ let db=null;
 const idb=()=>new Promise(res=>{try{const r=indexedDB.open('docreader',2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('f'))d.createObjectStore('f',{keyPath:'id'});if(!d.objectStoreNames.contains('n'))d.createObjectStore('n',{keyPath:'id'})};r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});
 const tx=(mode,fn,st='f')=>new Promise(res=>{if(!db)return res(null);try{const t=db.transaction(st,mode);const r=fn(t.objectStore(st));t.oncomplete=()=>res(r&&r.result);t.onerror=()=>res(null)}catch(e){res(null)}});
 async function listRecent(){const all=await tx('readonly',s=>s.getAll())||[];return all.sort((a,b)=>b.t-a.t)}
-async function saveRecent(file,id){
- await tx('readwrite',s=>s.put({id,name:file.name,size:file.size,t:Date.now(),blob:file}));
+async function saveRecent(file,id,src){
+ await tx('readwrite',s=>s.put({id,name:file.name,size:file.size,t:Date.now(),blob:file,src:src||null}));
  const all=await listRecent();for(const r of all.slice(8))await tx('readwrite',s=>s.delete(r.id));
 }
 async function drawRecent(){
@@ -359,19 +360,20 @@ async function drawRecent(){
 $('recent').addEventListener('click',async e=>{
  const o=e.target.closest('[data-open]'),d=e.target.closest('[data-del]');
  if(d){await tx('readwrite',s=>s.delete(d.dataset.del));await tx('readwrite',s=>s.delete(d.dataset.del),'n');drawRecent();return}
- if(o){const r=await tx('readonly',s=>s.get(o.dataset.open));if(r)openFile(new File([r.blob],r.name),r.id)}
+ if(o){const r=await tx('readonly',s=>s.get(o.dataset.open));if(r)openFile(new File([r.blob],r.name),r.id,r.src)}
 });
 
 /* ---------- navigation ---------- */
 let mode=null,cleanup=()=>{};
 function show(reader){$('home').hidden=reader;$('reader').hidden=!reader;window.scrollTo(0,0)}
 function status(html){const s=$('status');s.hidden=!html;s.innerHTML=html||''}
-const VIEWS=['pdfView','pill','docView','toc','tocBtn','xlsView','tbar','noteBtn','colorSheet','ebar','editBtn'];
+const VIEWS=['pdfView','pill','docView','toc','tocBtn','xlsView','tbar','noteBtn','colorSheet','ebar','editBtn','saveBtn'];
 function resetViews(){cleanup();cleanup=()=>{};flushNotes();flushXls();flushDoc();resetWord();setTool('view');VIEWS.forEach(i=>$(i).hidden=true);$('pdfView').innerHTML='';$('paper').innerHTML='';$('grid').innerHTML='';$('noteBtn').setAttribute('aria-pressed','false');wb=null;mode=null}
 function goHome(){resetViews();curId=null;show(false);drawRecent();if(location.hash)history.replaceState(null,'',' ')}
 $('back').onclick=goHome;
 $('openBtn').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('file').click()}});
-$('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)openFile(f)};
+let pickedSrc=null;window.appPicked=u=>{pickedSrc=String(u)};
+$('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)setTimeout(()=>{const s=pickedSrc;pickedSrc=null;openFile(f,null,s)},120)};
 const hero=$('hero');
 ['dragenter','dragover'].forEach(t=>hero.addEventListener(t,e=>{e.preventDefault();hero.classList.add('drop')}));
 ['dragleave','drop'].forEach(t=>hero.addEventListener(t,e=>{e.preventDefault();hero.classList.remove('drop')}));
@@ -400,8 +402,9 @@ document.querySelectorAll('.tabs button').forEach(t=>t.onclick=()=>{
 });
 
 
-async function openFile(file,recentId){
- resetViews();
+let curSrc=null,pdfBytes=null;
+async function openFile(file,recentId,src){
+ resetViews();curSrc=src||null;
  const k=await sniff(file);
  show(true);$('docTitle').textContent=file.name;
  if(k==='?'){status(`<p>Chưa hỗ trợ định dạng này.</p><p>Hãy dùng file <b>.pdf</b>, <b>.docx</b>, <b>.doc</b>, <b>.xlsx</b>, <b>.xls</b>, <b>.csv</b> hoặc <b>.txt</b>.</p>`);return}
@@ -409,8 +412,8 @@ async function openFile(file,recentId){
  curId=recentId||file.name+'|'+file.size;
  try{
   if(k==='xlsx'||k==='xls'||k==='csv')await openXls(file,k);
-  else{await loadNotes(curId);if(k==='pdf')await openPdf(file);else await openDoc(file,k);$('noteBtn').hidden=false}
-  status('');if(!recentId)saveRecent(file,curId);
+  else{await loadNotes(curId);if(k==='pdf')await openPdf(file);else await openDoc(file,k);$('noteBtn').hidden=false;$('saveBtn').hidden=k==='txt'}
+  status('');if(!recentId)saveRecent(file,curId,curSrc);
  }catch(err){status(`<p>Không mở được file này.</p><p style="font-size:14px">${esc(err&&err.message||err)}</p>`)}
 }
 
@@ -419,7 +422,7 @@ let pdf=null,zoom=1,pages=[],io=null,cur=1;
 async function openPdf(file){
  if(!window.pdfjsLib)throw new Error('Thiếu thư viện PDF trong app. Hãy build lại app.');
  mode='pdf';zoom=1;cur=1;
- const data=new Uint8Array(await file.arrayBuffer());
+ const data=new Uint8Array(await file.arrayBuffer());pdfBytes=data.slice();
  const task=pdfjsLib.getDocument({data});
  task.onProgress=p=>{if(p.total)status(`<p>Đang đọc… ${Math.round(p.loaded/p.total*100)}%</p>`)};
  pdf=await task.promise;
@@ -430,7 +433,8 @@ async function openPdf(file){
  layout();
  const onScroll=()=>{const mid=innerHeight/2;let best=1;for(const p of pages){const r=p.getBoundingClientRect();if(r.top<=mid){best=+p.dataset.n}else break}if(best!==cur){cur=best;if(document.activeElement!==$('pageIn'))$('pageIn').value=cur}};
  addEventListener('scroll',onScroll,{passive:true});
- const onResize=()=>layout();addEventListener('resize',onResize);
+ let lastW=document.documentElement.clientWidth;
+ const onResize=()=>{const w=document.documentElement.clientWidth;if(w!==lastW){lastW=w;layout()}};addEventListener('resize',onResize);
  cleanup=()=>{removeEventListener('scroll',onScroll);removeEventListener('resize',onResize);if(io)io.disconnect();if(pdf)pdf.destroy();pdf=null};
 }
 function baseW(){return Math.min(document.documentElement.clientWidth-16,900)}
@@ -469,7 +473,8 @@ async function openDoc(file,k){
    if(!window.mammoth)throw e;
    const m=await mammoth.convertToHtml({arrayBuffer:buf},{styleMap:['u => u','strike => s'],convertImage:mammoth.images.imgElement(img=>img.read('base64').then(b=>({src:'data:'+img.contentType+';base64,'+b})))});
    r={html:m.value,base:12,font:'serif'}}}
-  paper.innerHTML=r.html||'<p><br></p>';setWordLook(r.base,r.font);
+  paper.innerHTML=r.html||'<p><br></p>';setWordLook(r.base,r.font);docKind=k;
+  if(r.notes&&r.notes.pages&&!Object.values(notes.pages).some(p=>p.ink.length||p.text.length)){notes=r.notes;persistNotes()}
   docName=file.name.replace(/\.(docx?|DOCX?)$/,'')+'.docx';$('editBtn').hidden=false;$('eShare').hidden=!(window.AndroidBridge&&AndroidBridge.shareFile);
   paper.querySelectorAll('script,iframe,object,embed').forEach(n=>n.remove());
   paper.querySelectorAll('*').forEach(n=>{for(const a of [...n.attributes])if(/^on/i.test(a.name))n.removeAttribute(a.name)});
@@ -478,7 +483,7 @@ async function openDoc(file,k){
   const pre=document.createElement('pre');pre.textContent=await file.text();paper.innerHTML='';paper.appendChild(pre);
  }
  $('docView').hidden=false;setFs(fs);buildToc();mountAnn(paper,'doc');
- const ro=new ResizeObserver(()=>{if(paper._ann){sizeAnn(paper._ann);drawTexts(paper._ann)}});ro.observe(paper);cleanup=()=>ro.disconnect();
+ let roW=paper.clientWidth;const ro=new ResizeObserver(()=>{if(!paper._ann)return;sizeAnn(paper._ann);if(paper.clientWidth!==roW){roW=paper.clientWidth;drawTexts(paper._ann)}});ro.observe(paper);cleanup=()=>ro.disconnect();
 }
 function setFs(v){fs=Math.max(12,Math.min(30,v));$('paper').style.setProperty('--fs',fs+'px');$('lvl').textContent=fs+'px';try{localStorage.setItem('dr-fs',fs)}catch(e){}}
 function buildToc(){
@@ -537,16 +542,23 @@ function mountAnn(el,key){
  sizeAnn(a);drawTexts(a);
  let cur=null,erasing=false;
  const pt=e=>{const r=c.getBoundingClientRect(),W=r.width;return[(e.clientX-r.left)/W,(e.clientY-r.top)/W]};
+ const ptrs=new Set();
+ const drop=()=>{if(cur){cur=null;drawInk(a)}erasing=false};
  c.addEventListener('pointerdown',e=>{
-  if(tool==='pen'){e.preventDefault();c.setPointerCapture(e.pointerId);cur={c:color,w:penW/a.clientWidth,p:[pt(e)]};dot(a,cur)}
-  else if(tool==='erase'){e.preventDefault();c.setPointerCapture(e.pointerId);erasing=true;eraseAt(a,pt(e))}
+  ptrs.add(e.pointerId);
+  if(ptrs.size>1){drop();return}
+  if(tool==='pen'){c.setPointerCapture(e.pointerId);cur={c:color,w:penW/a.clientWidth,p:[pt(e)]};dot(a,cur)}
+  else if(tool==='erase'){c.setPointerCapture(e.pointerId);erasing=true;eraseAt(a,pt(e))}
  });
  c.addEventListener('pointermove',e=>{
+  if(ptrs.size>1)return;
   if(cur){const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];for(const ev of (evs.length?evs:[e])){const p=pt(ev);const last=cur.p[cur.p.length-1];cur.p.push(p);seg(a,cur,last,p)}}
   else if(erasing)eraseAt(a,pt(e));
  });
- const end=()=>{if(cur){const k=a._key;cur.p=cur.p.map(q=>[+q[0].toFixed(4),+q[1].toFixed(4)]);S(k).ink.push(cur);hist.push({k,kind:'ink',s:cur});persistNotes();cur=null}erasing=false};
- c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);
+ const end=e=>{ptrs.delete(e.pointerId);if(cur){const k=a._key;cur.p=cur.p.map(q=>[+q[0].toFixed(4),+q[1].toFixed(4)]);S(k).ink.push(cur);hist.push({k,kind:'ink',s:cur});persistNotes();cur=null}erasing=false};
+ c.addEventListener('pointerup',end);
+ /* ngón thứ hai chạm vào: trình duyệt nhận cử chỉ cuộn/phóng to và huỷ nét đang vẽ dở */
+ c.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);drop()});
  a.addEventListener('click',e=>{
   if(tool!=='text'||(e.target!==a&&e.target!==L&&e.target!==c))return;
   if(activeBox&&document.activeElement===activeBox.el){activeBox.el.blur();return}
@@ -621,7 +633,7 @@ function undo(){
  else if(h.kind==='deltext')P.text.splice(Math.min(h.i,P.text.length),0,h.t);
  redrawKey(h.k);persistNotes();
 }
-const HINTS={pen:'Đang vẽ. Muốn cuộn trang, chọn biểu tượng bàn tay.',erase:'Chạm hoặc vuốt qua nét vẽ để xoá.',text:'Chạm vào trang để thêm ô chữ. Kéo ⠿ để di chuyển, ✕ để xoá.'};
+const HINTS={pen:'Vẽ bằng 1 ngón. Dùng 2 ngón để cuộn và phóng to.',erase:'Vuốt 1 ngón qua nét vẽ để xoá. Dùng 2 ngón để cuộn và phóng to.',text:'Chạm vào trang để thêm ô chữ. Kéo ⠿ để di chuyển, ✕ để xoá.'};
 function setTool(t){
  tool=t;$('reader').dataset.tool=t;
  document.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));
@@ -779,9 +791,9 @@ function saveOut(name,mime,b64){
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([u],{type:mime}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);
 }
 function xlsB64(){commit();return XLSX.write(wb,{bookType:xlsType==='xls'?'xls':xlsType,type:'base64'})}
-$('xlsSave').onclick=()=>{if(!wb)return;try{saveOut(xlsName,MIME[xlsType],xlsB64())}catch(e){toast('Không tạo được file: '+e.message)}};
+$('xlsSave').onclick=()=>{if(!wb)return;try{saveTargetB64(xlsB64(),MIME[xlsType],xlsName,true)}catch(e){toast('Không tạo được file: '+e.message)}};
 $('xlsShare').onclick=()=>{if(!wb)return;try{AndroidBridge.shareFile(xlsName,MIME[xlsType],xlsB64())}catch(e){toast('Không chia sẻ được file.')}};
-window.appSaved=s=>toast(s==='ok'?'Đã lưu file.':s==='cancel'?'Đã huỷ lưu.':'Không lưu được file.');
+window.appSaved=s=>toast(s==='ok-src'?'Đã lưu vào file gốc.':s==='ok'?'Đã lưu file.':s==='fallback'?'File gốc chỉ cho phép đọc (ví dụ mở từ Zalo). Hãy chọn nơi lưu bản mới.':s==='cancel'?'Đã huỷ lưu.':'Không lưu được file.');
 addEventListener('pagehide',()=>{flushNotes();flushXls()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){flushNotes();flushXls()}});
 
@@ -887,7 +899,7 @@ async function docxToHtml(buf){
  const z=await unzip(buf),X=async n=>{const b=await z.get(n);return b?new DOMParser().parseFromString(dec.decode(b),'application/xml'):null};
  const docB=await z.get('word/document.xml');if(!docB)throw new Error('File Word không có nội dung.');
  const stB=await z.get('docreader/state.json');
- if(stB){try{const j=JSON.parse(dec.decode(stB));if(j.sha===await sha(docB))return{html:j.html,base:j.base||12,font:j.font||'serif'}}catch(e){}}
+ if(stB){try{const j=JSON.parse(dec.decode(stB));if(j.sha===await sha(docB))return{html:j.html,base:j.base||12,font:j.font||'serif',notes:j.notes||null}}catch(e){}}
  const doc=new DOMParser().parseFromString(dec.decode(docB),'application/xml'),styles=await X('word/styles.xml'),numx=await X('word/numbering.xml'),relx=await X('word/_rels/document.xml.rels');
  let base=12,font='serif';const head={},styleNum={};
  if(styles){
@@ -920,7 +932,7 @@ async function docxToHtml(buf){
   const pr=kidOf(r,'rPr');let h='';
   for(const c of r.children){const n=c.localName;
    if(n==='t')h+=esc(c.textContent);else if(n==='tab')h+='<span class="tab">\t</span>';else if(n==='br')h+='<br>';else if(n==='noBreakHyphen')h+='-';
-   else if(n==='drawing'||n==='pict'||n==='object')h+=await img(c);}
+   else if(n==='drawing'||n==='pict'||n==='object'){const dp=c.getElementsByTagName('wp:docPr')[0];if(!(dp&&/^DRNote/.test(dp.getAttribute('name')||'')))h+=await img(c)}}
   if(!h||!pr)return h;
   const css=[],col=wv(kidOf(pr,'color')),sz=wv(kidOf(pr,'sz')),rf=kidOf(pr,'rFonts'),hl=wv(kidOf(pr,'highlight')),shd=kidOf(pr,'shd'),va=wv(kidOf(pr,'vertAlign'));
   if(col&&col!=='auto'&&/^[0-9a-f]{6}$/i.test(col))css.push('color:#'+col);
@@ -968,8 +980,10 @@ async function docxToHtml(buf){
 function cssHex(c){if(!c)return null;c=c.trim();let m=/^#([0-9a-f]{3})$/i.exec(c);if(m)return m[1].split('').map(x=>x+x).join('').toUpperCase();m=/^#([0-9a-f]{6})$/i.exec(c);if(m)return m[1].toUpperCase();
  m=/^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/.exec(c);if(m){if(m[4]!==undefined&&+m[4]===0)return null;return[m[1],m[2],m[3]].map(x=>(+x).toString(16).padStart(2,'0')).join('').toUpperCase()}
  const d=document.createElement('i');d.style.color=c;document.body.appendChild(d);const r=getComputedStyle(d).color;d.remove();return r&&r!==c?cssHex(r):null}
-function buildDocx(root,base,font){
- const media=[];let numN=2;const nums=[];
+function buildDocx(root,base,font,floats){
+ const media=[];let numN=2;const nums=[];let aid=1000;
+ function anchors(list){return(list||[]).map(f=>{const id=aid++,rid='rIdNote'+id,name=`note${id}.png`;media.push({name,u:f.png,rid,ext:'png'});
+  return`<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="${251660000+id}" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>${f.x}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>${f.y}</wp:posOffset></wp:positionV><wp:extent cx="${f.cx}" cy="${f.cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="${id}" name="DRNote ${id}"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${f.cx}" cy="${f.cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`}).join('')}
  const BLOCK=/^(P|DIV|H[1-6]|UL|OL|LI|TABLE|BLOCKQUOTE|PRE|HR|SECTION|ARTICLE)$/;
  const ptOf=(v,cur)=>{if(!v)return null;const n=parseFloat(v);if(isNaN(n))return null;if(/em$/.test(v))return n*(cur||base);if(/pt$/.test(v))return n;if(/px$/.test(v))return n*.75;if(/%$/.test(v))return n/100*(cur||base);return null};
  const FSZ=[0,8,10,12,14,18,24,36];
@@ -1011,6 +1025,7 @@ function buildDocx(root,base,font){
   flush();return out;
  }
  function block(el,ctx){
+  if(el.dataset&&el.dataset.fl!==undefined){const fl=+el.dataset.fl;delete el.dataset.fl;const x=block(el,ctx),an=anchors(floats&&floats[fl]);if(!an)return x;const i=x.indexOf('</w:p>');return i>=0?x.slice(0,i)+an+x.slice(i):x+'<w:p>'+an+'</w:p>'}
   const t=el.tagName,ind=(ctx.ind||0)+indOf(el),jc=jcOf(el)||ctx.jc,f=fmtOf(el,ctx.f||{});
   if(t==='UL'||t==='OL'){
    let num=ctx.num;const lvl=ctx.lvl===undefined?0:ctx.lvl+1;
@@ -1051,12 +1066,16 @@ function buildDocx(root,base,font){
  const docBytes=enc.encode(docXml);
  return{docBytes,files:[{name:'[Content_Types].xml',data:enc.encode(ct)},{name:'_rels/.rels',data:enc.encode(rels)},{name:'word/document.xml',data:docBytes},{name:'word/styles.xml',data:enc.encode(stylesXml)},{name:'word/numbering.xml',data:enc.encode(numXml)},{name:'word/_rels/document.xml.rels',data:enc.encode(drels)},...media.map(m=>({name:'word/media/'+m.name,data:m.u}))]};
 }
-async function makeDocx(){
+async function makeDocx(withNotes){
  const paper=$('paper');
  for(const im of paper.querySelectorAll('img')){const w=+im.getAttribute('width')||im.naturalWidth||300;im.dataset.w=w;im.dataset.h=im.naturalWidth?Math.round(w*im.naturalHeight/im.naturalWidth):Math.round(w*.66)}
+ const floats=withNotes?await wordFloats(paper):null;
  const root=paper.cloneNode(true);root.querySelectorAll('.ann').forEach(n=>n.remove());root.querySelectorAll('[id^=h]').forEach(n=>n.removeAttribute('id'));
- const built=buildDocx(root,docBase,docFont),html=root.innerHTML;
- built.files.push({name:'docreader/state.json',data:enc.encode(JSON.stringify({sha:await sha(built.docBytes),html,base:docBase,font:docFont}))});
+ const html=root.innerHTML;
+ if(floats)noteAnchors(root).forEach((c,i)=>{if(floats[i])c.dataset.fl=i});
+ const built=buildDocx(root,docBase,docFont,floats);
+ const P=notes.pages.doc,hasN=P&&(P.ink.length||P.text.length);
+ built.files.push({name:'docreader/state.json',data:enc.encode(JSON.stringify({sha:await sha(built.docBytes),html,base:docBase,font:docFont,notes:hasN?{pages:{doc:P}}:null}))});
  return zip(built.files);
 }
 
@@ -1121,17 +1140,124 @@ $('imgIn').onchange=e=>{const f=e.target.files[0];e.target.value='';if(!f)return
   const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(im,0,0,w,h);
   const url=/png/.test(f.type)?c.toDataURL('image/png'):c.toDataURL('image/jpeg',.85);
   ecmd('insertHTML',`<img src="${url}" width="${Math.min(w,600)}" alt="">`)};im.src=fr.result};fr.readAsDataURL(f)};
-$('eSave').onclick=async()=>{try{fixFonts();const u=await makeDocx();saveOut(docName,DOCX_MIME,b64of(u))}catch(e){toast('Không tạo được file Word: '+e.message)}};
-$('eShare').onclick=async()=>{try{fixFonts();const u=await makeDocx();AndroidBridge.shareFile(docName,DOCX_MIME,b64of(u))}catch(e){toast('Không chia sẻ được file.')}};
+$('eSave').onclick=()=>saveCurrent();
+$('eShare').onclick=async()=>{try{fixFonts();const u=await makeDocx(true);AndroidBridge.shareFile(docName,DOCX_MIME,b64of(u))}catch(e){toast('Không chia sẻ được file.')}};
 
 function resetWord(){clearTimeout(editT);editing=false;const p=$('paper');p.contentEditable='false';p.classList.remove('word');p.style.removeProperty('--b');p.style.fontFamily='';$('reader').classList.remove('editing');$('ebar').hidden=true;$('editBtn').hidden=true;$('editBtn').setAttribute('aria-pressed','false')}
 
+/* ---------- lưu ghi chú và chỉnh sửa vào file ---------- */
+async function ensurePdfLib(){
+ if(window.PDFLib)return;
+ try{await loadScript('pdf-lib.min.js')}catch(e){}
+ if(!window.PDFLib){try{await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js')}catch(e){}}
+ if(!window.PDFLib)throw new Error('Chưa có thư viện lưu PDF trong máy. Hãy bật mạng, mở lại app một lần rồi thử lại.');
+}
+const canvasBytes=cv=>new Promise((ok,no)=>cv.toBlob(b=>b?b.arrayBuffer().then(x=>ok(new Uint8Array(x))):no(new Error('Không tạo được ảnh ghi chú.')),'image/png'));
+const hasNotesIn=P=>!!P&&(P.ink.length>0||P.text.length>0);
+/* dựng các ô chữ ở chỗ khuất để đo và vẽ chữ chính xác như trên màn hình */
+async function offscreenBoxes(texts,W){
+ const host=document.createElement('div');host.style.cssText='position:fixed;left:-100000px;top:0;visibility:hidden;pointer-events:none';
+ const a=document.createElement('div');a.style.cssText=`position:relative;width:${W}px;height:10px`;Object.defineProperty(a,'clientWidth',{value:W});
+ host.appendChild(a);document.body.appendChild(host);
+ const list=texts.map(t=>{const w=makeBox(a,t);a.appendChild(w);const tb=w.lastElementChild;tb.contentEditable='false';tb.style.border='1px solid transparent';return{t,tb}});
+ try{await document.fonts.ready}catch(e){}
+ return{host,a,list};
+}
+function drawBoxText(ctx,tb,ox,oy,k){
+ const walk=document.createTreeWalker(tb,NodeFilter.SHOW_TEXT);let n;
+ while((n=walk.nextNode())){
+  const el=n.parentElement,cs=getComputedStyle(el),fs=parseFloat(cs.fontSize)*k;
+  ctx.font=`${cs.fontStyle} ${cs.fontWeight} ${fs}px ${cs.fontFamily}`;ctx.fillStyle=cs.color;ctx.textBaseline='alphabetic';
+  const under=!!el.closest('u')||/underline/.test(cs.textDecorationLine),strike=!!el.closest('s,strike');
+  const re=/\S+/g,txt=n.nodeValue;let m;
+  while((m=re.exec(txt))){
+   const r=document.createRange();r.setStart(n,m.index);r.setEnd(n,m.index+m[0].length);
+   const rc=r.getClientRects()[0];if(!rc)continue;
+   const met=ctx.measureText(m[0]),asc=met.fontBoundingBoxAscent||fs*.8,x=(rc.left-ox)*k,y=(rc.top-oy)*k+asc;
+   ctx.fillText(m[0],x,y);
+   const lw=Math.max(1,fs/16);
+   if(under)ctx.fillRect(x,y+lw*1.5,rc.width*k,lw);
+   if(strike)ctx.fillRect(x,y-fs*.3,rc.width*k,lw);
+  }
+ }
+}
+function inkTo(ctx,strokes,W){for(const s of strokes){ctx.strokeStyle=s.c;ctx.lineWidth=Math.max(.5,s.w*W);ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(s.p[0][0]*W,s.p[0][1]*W);for(const p of s.p)ctx.lineTo(p[0]*W,p[1]*W);if(s.p.length===1)ctx.lineTo(s.p[0][0]*W+.01,s.p[0][1]*W);ctx.stroke()}}
+/* PDF: vẽ ghi chú của một trang thành ảnh trong suốt cùng kích thước trang */
+async function renderPageCanvas(P,W,H,k){
+ const cv=document.createElement('canvas');cv.width=Math.round(W*k);cv.height=Math.round(H*k);const x=cv.getContext('2d');
+ x.setTransform(k,0,0,k,0,0);inkTo(x,P.ink,W);x.setTransform(1,0,0,1,0,0);
+ if(P.text.length){const o=await offscreenBoxes(P.text,W),ar=o.a.getBoundingClientRect();for(const b of o.list)drawBoxText(x,b.tb,ar.left,ar.top,k);o.host.remove()}
+ return cv;
+}
+async function savePdf(){
+ const keys=Object.keys(notes.pages).filter(k=>hasNotesIn(notes.pages[k]));
+ if(!keys.length){toast('Chưa có ghi chú nào để lưu.');return}
+ if(!pdfBytes)throw new Error('Không còn dữ liệu file gốc.');
+ await ensurePdfLib();
+ const doc=await PDFLib.PDFDocument.load(pdfBytes,{ignoreEncryption:true}),pages=doc.getPages();
+ for(const key of keys){
+  const i=+key-1;if(!(i>=0&&i<pages.length))continue;
+  const page=pages[i],rot=(((page.getRotation().angle||0)%360)+360)%360,cb=page.getCropBox();
+  const dW=rot%180?cb.height:cb.width,dH=rot%180?cb.width:cb.height,W=1000;
+  let cv=await renderPageCanvas(notes.pages[key],W,W*dH/dW,1.6);
+  if(rot){const r=document.createElement('canvas');r.width=rot%180?cv.height:cv.width;r.height=rot%180?cv.width:cv.height;const x=r.getContext('2d');x.translate(r.width/2,r.height/2);x.rotate(-rot*Math.PI/180);x.drawImage(cv,-cv.width/2,-cv.height/2);cv=r}
+  const png=await doc.embedPng(await canvasBytes(cv));
+  page.drawImage(png,{x:cb.x,y:cb.y,width:cb.width,height:cb.height});
+ }
+ const out=await doc.save();
+ saveTargetB64(b64of(out),'application/pdf',$('docTitle').textContent||'tai-lieu.pdf',true);
+}
+/* Word: mỗi cụm ghi chú thành một hình nổi, neo vào đoạn văn nằm ngay chỗ đó */
+const noteAnchors=root=>[...root.querySelectorAll('p,li,h1,h2,h3,h4,h5,h6,pre')].filter(n=>!n.closest('.ann,td,th'));
+async function wordFloats(paper){
+ const P=notes.pages.doc;if(!hasNotesIn(P))return null;
+ /* quy đổi theo cỡ chữ: chữ trên điện thoại to hơn so với khổ A4, nên giữ đúng tỉ lệ hình/chữ */
+ const W=paper.clientWidth,cs=getComputedStyle(paper),pl=parseFloat(cs.paddingLeft)||0,e=9525*(docBase*4/3)/(parseFloat(cs.fontSize)||16);
+ const items=P.ink.map(s=>{let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const p of s.p){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1])}const r=s.w*W/2+2;return{x0:x0*W-r,y0:y0*W-r,x1:x1*W+r,y1:y1*W+r,ink:[s],tb:[]}});
+ const o=P.text.length?await offscreenBoxes(P.text,W):null,ar=o&&o.a.getBoundingClientRect();
+ if(o)for(const b of o.list){const r=b.tb.getBoundingClientRect();items.push({x0:r.left-ar.left,y0:r.top-ar.top,x1:r.right-ar.left,y1:r.bottom-ar.top,ink:[],tb:[b.tb]})}
+ const pad=24;let cl=[];
+ for(const it of items.sort((a,b)=>a.y0-b.y0)){
+  const hit=cl.find(c=>it.x0<c.x1+pad&&it.x1>c.x0-pad&&it.y0<c.y1+pad&&it.y1>c.y0-pad);
+  if(hit){hit.x0=Math.min(hit.x0,it.x0);hit.y0=Math.min(hit.y0,it.y0);hit.x1=Math.max(hit.x1,it.x1);hit.y1=Math.max(hit.y1,it.y1);hit.ink.push(...it.ink);hit.tb.push(...it.tb)}else cl.push({...it,ink:[...it.ink],tb:[...it.tb]});
+ }
+ const pr=paper.getBoundingClientRect(),kids=noteAnchors(paper),tops=kids.map(n=>n.getBoundingClientRect().top-pr.top);const out={};
+ for(const c of cl){
+  c.x0=Math.max(0,c.x0);c.y0=Math.max(0,c.y0);const w=Math.max(1,c.x1-c.x0),h=Math.max(1,c.y1-c.y0),k=2;
+  const cv=document.createElement('canvas');cv.width=Math.ceil(w*k);cv.height=Math.ceil(h*k);const x=cv.getContext('2d');
+  x.setTransform(k,0,0,k,-c.x0*k,-c.y0*k);inkTo(x,c.ink,W);x.setTransform(1,0,0,1,0,0);
+  for(const tb of c.tb)drawBoxText(x,tb,ar.left+c.x0,ar.top+c.y0,k);
+  let bi=0;tops.forEach((t,i)=>{if(t<=c.y0+4)bi=i});
+  const top=kids.length?tops[bi]:0;
+  (out[bi]=out[bi]||[]).push({x:Math.round((c.x0-pl)*e),y:Math.round((c.y0-top)*e),cx:Math.round(w*e),cy:Math.round(h*e),png:await canvasBytes(cv)});
+ }
+ if(o)o.host.remove();
+ return out;
+}
+async function saveWord(){
+ fixFonts();const u=await makeDocx(true);
+ saveTargetB64(b64of(u),DOCX_MIME,docName,docKind==='docx');
+}
+/* ghi đè file gốc khi được phép, nếu không thì hỏi nơi lưu */
+function saveTargetB64(b64,mime,name,overwriteOk){
+ if(overwriteOk&&curSrc&&window.AndroidBridge&&AndroidBridge.writeFile){AndroidBridge.writeFile(curSrc,name,mime,b64);return}
+ saveOut(name,mime,b64);
+}
+let saving=false;
+async function saveCurrent(){
+ if(saving)return;saving=true;toast('Đang lưu…');
+ try{flushNotes();if(mode==='pdf')await savePdf();else if(mode==='doc')await saveWord()}
+ catch(e){toast('Không lưu được: '+(e&&e.message||e))}
+ finally{saving=false}
+}
+$('saveBtn').onclick=saveCurrent;
+
 /* ---------- cầu nối với app Android ---------- */
-window.openFromApp=async name=>{
+window.openFromApp=async(name,src)=>{
  show(true);$('docTitle').textContent=name;status('<p>Đang nhận file…</p><div class="prog"><i></i></div>');
  try{const r=await fetch('/incoming/file?t='+Date.now());if(!r.ok)throw new Error('Không đọc được file từ ứng dụng gửi.');
   const b=await r.blob();
-  openFile(new File([b],name,{type:b.type}));
+  openFile(new File([b],name,{type:b.type}),null,src);
  }catch(e){status(`<p>Không mở được file.</p><p style="font-size:14px">${esc(e.message||e)}</p>`)}
 };
 window.appUpdated=()=>{

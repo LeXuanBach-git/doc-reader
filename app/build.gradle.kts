@@ -59,6 +59,7 @@ val webLibs = mapOf(
     "lib/pdf.worker.min.js" to "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js",
     "lib/mammoth.browser.min.js" to "https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js",
     "xlsx.full.min.js" to "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js",
+    "pdf-lib.min.js" to "https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js",
 )
 val assetDir = layout.projectDirectory.dir("src/main/assets")
 
