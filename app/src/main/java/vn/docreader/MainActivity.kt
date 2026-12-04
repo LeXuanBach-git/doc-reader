@@ -17,11 +17,26 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
+import java.io.File
+import java.io.FileInputStream
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
 
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        /** Nơi đăng giao diện mới nhất (GitHub Pages của kho chứa). */
+        const val UPDATE_BASE = "https://lexuanbach-git.github.io/doc-reader/"
+        private val SAFE_NAME = Regex("^[A-Za-z0-9._-]+$")
+    }
+
     private lateinit var web: WebView
     private var pageReady = false
+
+    /** Thư mục chứa giao diện đã tải về; ưu tiên hơn bản đóng gói trong APK. */
+    private val webDir by lazy { File(filesDir, "web").apply { mkdirs() } }
 
     /** File nhận từ app khác (Zalo...), phục vụ cho trang qua đường dẫn /incoming/ */
     private var incomingUri: Uri? = null
@@ -39,12 +54,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         val loader = WebViewAssetLoader.Builder()
-            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/assets/") { path -> serveUi(path) }
             .addPathHandler("/incoming/") { _ ->
                 val uri = incomingUri ?: return@addPathHandler null
                 try {
-                    val stream = contentResolver.openInputStream(uri)
-                    WebResourceResponse(incomingMime, null, stream)
+                    WebResourceResponse(incomingMime, null, contentResolver.openInputStream(uri))
                 } catch (e: Exception) {
                     null
                 }
@@ -112,7 +126,90 @@ class MainActivity : ComponentActivity() {
 
         handleIntent(intent)
         web.loadUrl("https://appassets.androidplatform.net/assets/index.html")
+        checkForUpdate()
     }
+
+    // ---------- Giao diện: bản đã tải về (nếu có) hoặc bản trong APK ----------
+
+    private fun serveUi(path: String): WebResourceResponse? {
+        return try {
+            val cached = File(webDir, path)
+            val stream: InputStream =
+                if (SAFE_NAME.matches(path) && cached.isFile) FileInputStream(cached) else assets.open(path)
+            WebResourceResponse(mimeOf(path), if (mimeOf(path).startsWith("text/") || path.endsWith(".js")) "utf-8" else null, stream)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun mimeOf(path: String): String = when (path.substringAfterLast('.', "").lowercase()) {
+        "html" -> "text/html"
+        "js" -> "application/javascript"
+        "css" -> "text/css"
+        "json" -> "application/json"
+        "svg" -> "image/svg+xml"
+        "png" -> "image/png"
+        else -> "application/octet-stream"
+    }
+
+    private fun sha256(stream: InputStream): String = stream.use {
+        val md = MessageDigest.getInstance("SHA-256")
+        val buf = ByteArray(16 * 1024)
+        while (true) {
+            val n = it.read(buf); if (n < 0) break
+            md.update(buf, 0, n)
+        }
+        md.digest().joinToString("") { b -> "%02x".format(b) }
+    }
+
+    private fun activeHash(name: String): String? = try {
+        val f = File(webDir, name)
+        sha256(if (f.isFile) FileInputStream(f) else assets.open(name))
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun download(url: String): ByteArray? = try {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 8000
+        c.readTimeout = 20000
+        c.useCaches = false
+        if (c.responseCode == 200) c.inputStream.use { it.readBytes() } else null
+    } catch (e: Exception) {
+        null
+    }
+
+    /**
+     * Đọc version.json trên GitHub Pages: {"files":{"index.html":"<sha256>"}}.
+     * File nào khác bản đang dùng thì tải về, kiểm tra sha256 rồi mới thay.
+     */
+    private fun checkForUpdate() {
+        Thread {
+            val stamp = System.currentTimeMillis()
+            val json = download("${UPDATE_BASE}version.json?t=$stamp") ?: return@Thread
+            val files = try {
+                JSONObject(String(json, Charsets.UTF_8)).getJSONObject("files")
+            } catch (e: Exception) {
+                return@Thread
+            }
+            var changed = false
+            for (name in files.keys()) {
+                if (!SAFE_NAME.matches(name)) continue
+                val want = files.optString(name).lowercase()
+                if (want.length != 64 || activeHash(name) == want) continue
+                val bytes = download("$UPDATE_BASE$name?v=$want") ?: continue
+                if (sha256(bytes.inputStream()) != want) continue
+                val tmp = File(webDir, "$name.tmp")
+                tmp.writeBytes(bytes)
+                if (tmp.renameTo(File(webDir, name))) changed = true else tmp.delete()
+            }
+            if (changed) runOnUiThread {
+                web.evaluateJavascript("window.appUpdated && window.appUpdated()", null)
+            }
+        }.start()
+    }
+
+    // ---------- Nhận file từ Zalo / app khác ----------
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

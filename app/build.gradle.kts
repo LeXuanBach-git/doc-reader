@@ -13,15 +13,28 @@ android {
         applicationId = "vn.docreader"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        // Mỗi lần GitHub build, số phiên bản tự tăng để cài đè được lên bản cũ
+        val run = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = run
+        versionName = "1.$run"
+    }
+
+    // Khoá ký cố định lấy từ GitHub Secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD),
+    // để mọi bản build cùng chữ ký và cài đè được. Không bao giờ để khoá trong kho chứa.
+    val keystore = System.getenv("KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
+    if (keystore != null) {
+        signingConfigs.create("app") {
+            storeFile = keystore
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = "docreader"
+            keyPassword = System.getenv("KEYSTORE_PASSWORD")
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Bản release dùng tạm khoá debug để cài được ngay; khi đưa lên CH Play hãy tạo khoá riêng.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (keystore != null) signingConfigs.getByName("app") else signingConfigs.getByName("debug")
         }
     }
     compileOptions {

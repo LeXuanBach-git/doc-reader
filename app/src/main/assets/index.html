@@ -338,6 +338,14 @@ window.openFromApp=async name=>{
   openFile(new File([b],name,{type:b.type}));
  }catch(e){status(`<p>Không mở được file.</p><p style="font-size:14px">${esc(e.message||e)}</p>`)}
 };
+window.appUpdated=()=>{
+ if($('upd'))return;
+ const b=document.createElement('div');b.id='upd';
+ b.style.cssText='position:fixed;left:12px;right:12px;bottom:max(16px,env(safe-area-inset-bottom));z-index:20;display:flex;align-items:center;gap:12px;background:#00463c;color:#fff;border-radius:14px;padding:10px 10px 10px 16px;box-shadow:0 8px 24px #0005;max-width:520px;margin:auto';
+ b.innerHTML='<span style="flex:1">Đã có phiên bản mới của app.</span><button style="background:#ff6f59;color:#1b0d09;font-weight:600;padding:0 16px">Tải lại</button><button aria-label="Để sau" style="background:none;color:#e6f5c8;width:44px">✕</button>';
+ const [r,x]=b.querySelectorAll('button');r.onclick=()=>location.reload();x.onclick=()=>b.remove();
+ document.body.appendChild(b);
+};
 window.appBack=()=>{if(!$('toc').hidden){$('toc').hidden=true;return true}if(!$('reader').hidden){goHome();return true}return false};
 idb().then(d=>{db=d;drawRecent()});
 }

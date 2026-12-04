@@ -38,6 +38,24 @@ Lần build đầu, app tự tải hai thư viện đọc tài liệu (pdf.js v�
 
 ---
 
+## Cập nhật app
+
+App có hai phần:
+
+| Phần | File | Cập nhật thế nào |
+|---|---|---|
+| **Giao diện và tính năng đọc** | `app/src/main/assets/index.html` | Sửa file này rồi Commit. GitHub Pages đăng bản mới (khoảng 1 phút), lần mở app tiếp theo sẽ hiện **“Đã có phiên bản mới → Tải lại”**. Không cần APK mới. |
+| **Khung app** | Kotlin, AndroidManifest, biểu tượng, build.gradle | Cần build APK mới (tự chạy trong Actions) rồi cài đè lên app cũ. |
+
+Giao diện cũng dùng được trên trình duyệt (cả iPhone) tại
+<https://lexuanbach-git.github.io/doc-reader/>.
+
+### Thiết lập một lần
+1. **Bật GitHub Pages:** Settings → Pages → *Build and deployment* → Source: **GitHub Actions**.
+2. **Thêm khoá ký** (để mọi bản APK cài đè được): Settings → Secrets and variables → Actions →
+   **New repository secret**, tạo hai secret `KEYSTORE_BASE64` và `KEYSTORE_PASSWORD`.
+   Không bao giờ đưa file khoá `.jks` hay mật khẩu vào kho chứa, vì kho đang công khai.
+
 ## Dùng với Zalo
 
 Trong cuộc trò chuyện, chạm vào file → **Mở bằng ứng dụng khác** (hoặc **Chia sẻ**) → chọn **Đọc tài liệu**.
