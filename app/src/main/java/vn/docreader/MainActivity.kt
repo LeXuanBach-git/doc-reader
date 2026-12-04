@@ -3,6 +3,10 @@ package vn.docreader
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ClipData
+import android.content.ContentValues
+import android.content.pm.PackageManager
+import android.os.Environment
+import android.provider.MediaStore
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -108,12 +112,37 @@ class MainActivity : ComponentActivity() {
                         } catch (e: Exception) {}
                     }
                 }
-                if (ok) runOnUiThread { web.evaluateJavascript("window.appSaved && window.appSaved('ok-src')", null) }
+                if (ok) { js("window.appSaved && window.appSaved('ok-src')"); return@Thread }
+                // file gốc chỉ cho đọc: lưu bản sao vào Tải xuống/Đọc tài liệu
+                val saved = saveToDownloads(name, mime, bytes)
+                if (saved != null) js("window.appSaved && window.appSaved('copy-ro', ${JSONObject.quote(saved)})")
                 else runOnUiThread {
                     web.evaluateJavascript("window.appSaved && window.appSaved('fallback')", null)
                     saveAs(name, mime, bytes)
                 }
             }.start()
+        }
+
+        /** Lưu bản sao vào File của tôi › Tải xuống › Đọc tài liệu (Android 10 trở lên không cần hỏi) */
+        @JavascriptInterface
+        fun saveCopy(name: String, mime: String, base64: String) {
+            val bytes = try { Base64.decode(base64, Base64.DEFAULT) } catch (e: Exception) { return }
+            Thread {
+                val saved = saveToDownloads(name, mime, bytes)
+                if (saved != null) js("window.appSaved && window.appSaved('copy', ${JSONObject.quote(saved)})")
+                else runOnUiThread { saveAs(name, mime, bytes) }
+            }.start()
+        }
+
+        /** File đang mở có cho phép ghi đè không */
+        @JavascriptInterface
+        fun canWrite(uri: String): Boolean {
+            return try {
+                val u = Uri.parse(uri)
+                if (u.scheme != "content") return false
+                contentResolver.persistedUriPermissions.any { it.uri == u && it.isWritePermission } ||
+                    checkCallingOrSelfUriPermission(u, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED
+            } catch (e: Exception) { false }
         }
 
         @JavascriptInterface
@@ -137,7 +166,7 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
-        fun version(): Int = 4
+        fun version(): Int = 5
 
         @JavascriptInterface
         fun appVersion(): Long = currentVersion()
@@ -255,6 +284,26 @@ class MainActivity : ComponentActivity() {
         if (wantInstall && (Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls())) {
             wantInstall = false
             startInstall()
+        }
+    }
+
+    private fun saveToDownloads(name: String, mime: String, bytes: ByteArray): String? {
+        if (Build.VERSION.SDK_INT < 29) return null
+        return try {
+            val v = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, safeName(name))
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Đọc tài liệu")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: return null
+            contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: return null
+            v.clear()
+            v.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            contentResolver.update(uri, v, null, null)
+            displayName(uri)
+        } catch (e: Exception) {
+            null
         }
     }
 
