@@ -108,6 +108,7 @@ button:focus-visible,label:focus-visible,input:focus-visible{outline:3px solid v
  <h2>Mở gần đây</h2>
  <div class="list" id="recent"></div>
  <p class="note">File .doc đời cũ: đọc và sửa được phần chữ và bảng, lưu lại thành .docx.</p>
+ <p class="note" id="verRow" hidden>Phiên bản app: <b id="verNum"></b> · <button id="chkUpd" style="background:none;color:var(--g);font-weight:600;text-decoration:underline;padding:0 4px">Kiểm tra cập nhật</button></p>
 </section>
 </main>
 
@@ -1141,6 +1142,22 @@ window.appUpdated=()=>{
  const [r,x]=b.querySelectorAll('button');r.onclick=()=>location.reload();x.onclick=()=>b.remove();
  document.body.appendChild(b);
 };
+/* cập nhật APK ngay trong app */
+function apkBar(){let b=$('apkBar');if(b)return b;b=document.createElement('div');b.id='apkBar';
+ b.style.cssText='position:fixed;left:12px;right:12px;bottom:max(16px,env(safe-area-inset-bottom));z-index:21;display:flex;align-items:center;gap:12px;background:#00463c;color:#fff;border-radius:14px;padding:10px 10px 10px 16px;box-shadow:0 8px 24px #0005;max-width:520px;margin:auto';
+ b.innerHTML='<span style="flex:1" id="apkMsg"></span><button id="apkGo" style="background:#ff6f59;color:#1b0d09;font-weight:600;padding:0 16px">Cập nhật</button><button aria-label="Để sau" style="background:none;color:#e6f5c8;width:44px" id="apkX">✕</button>';
+ document.body.appendChild(b);$('apkX').onclick=()=>b.remove();$('apkGo').onclick=()=>{$('apkGo').hidden=true;$('apkMsg').textContent='Đang tải bản cập nhật…';AndroidBridge.installUpdate()};return b}
+window.appApkUpdate=v=>{apkBar();$('apkMsg').textContent='Có bản cập nhật app (bản '+(+v)+').';$('apkGo').hidden=false};
+window.appApkProgress=p=>{apkBar();$('apkGo').hidden=true;$('apkMsg').textContent='Đang tải bản cập nhật… '+(+p)+'%'};
+window.appApkState=s=>{
+ if(s==='latest'){toast('App đang là bản mới nhất.');return}
+ if(s==='none'){toast('Chưa có bản cập nhật nào được đăng.');return}
+ apkBar();const m=$('apkMsg');
+ if(s==='permission'){m.textContent='Hãy bật “Cho phép từ nguồn này” cho Đọc tài liệu, rồi quay lại.';$('apkGo').hidden=false}
+ else if(s==='ready'){m.textContent='Bấm “Cập nhật” trong hộp thoại của Android để hoàn tất.';$('apkGo').hidden=true}
+ else{m.textContent='Không tải được bản cập nhật. Kiểm tra mạng rồi thử lại.';$('apkGo').hidden=false}
+};
+if(window.AndroidBridge&&AndroidBridge.appVersion){try{$('verNum').textContent=String(AndroidBridge.appVersion());$('verRow').hidden=false;$('chkUpd').onclick=()=>{toast('Đang kiểm tra…');AndroidBridge.checkUpdate()}}catch(e){}}
 window.appBack=()=>{if(!$('colorSheet').hidden){$('colorSheet').hidden=true;return true}if(editing){setEditing(false);return true}if(!$('toc').hidden){$('toc').hidden=true;return true}if(tool!=='view'){setTool('view');return true}if(!$('reader').hidden){goHome();return true}return false};
 idb().then(d=>{db=d;drawRecent()});
 }

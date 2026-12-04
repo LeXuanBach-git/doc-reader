@@ -14,6 +14,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
 
@@ -51,3 +53,14 @@ jobs:
         with:
           name: DocReader-apk
           path: app/build/outputs/apk/release/*.apk
+
+      # Đăng APK lên Releases để app trên điện thoại tự tìm thấy bản mới (nút "Cập nhật")
+      - name: Publish release
+        if: github.ref == 'refs/heads/main' && env.KEYSTORE_FILE != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk DocReader.apk
+          gh release create "v${{ github.run_number }}" DocReader.apk \
+            --title "Đọc tài liệu – bản ${{ github.run_number }}" \
+            --notes "Bản build tự động từ commit ${{ github.sha }}." --latest
