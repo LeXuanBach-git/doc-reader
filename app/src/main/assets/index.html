@@ -108,9 +108,40 @@ button:focus-visible,label:focus-visible,input:focus-visible{outline:3px solid v
  </ol>
 </section>
 
+<style>
+.rhead{display:flex;align-items:baseline;gap:10px;margin-bottom:12px}
+.rhead h2{margin:0}
+.rhead span{color:var(--mute);font-size:14px;font-variant-numeric:tabular-nums}
+.rtools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-bottom:12px}
+.rsearch{position:relative}
+.rsearch svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--mute);pointer-events:none}
+.rsearch input{width:100%;height:46px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:0 40px 0 40px;font-size:16px}
+.rsearch input::-webkit-search-cancel-button{-webkit-appearance:none}
+.rsearch button{position:absolute;right:2px;top:1px;width:44px;height:44px;min-height:0;background:none;color:var(--mute)}
+.rtools select,.pager select{height:46px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:0 10px;font-size:16px}
+.rtools input:focus-visible,.rtools select:focus-visible,.pager select:focus-visible{outline:3px solid var(--coral);outline-offset:1px}
+.meta b mark{background:var(--lime);color:inherit;border-radius:3px;padding:0 1px}
+.pager{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px}
+.pager label{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:14px}
+.pager select{height:40px}
+.pg{display:flex;align-items:center;gap:4px}
+.pg button{min-width:40px;height:40px;min-height:0;border-radius:10px;background:var(--card);border:1px solid var(--line);font-variant-numeric:tabular-nums;padding:0 8px}
+.pg button.on{background:var(--g);color:#fff;border-color:var(--g);font-weight:600}
+.pg button:disabled{opacity:.4;cursor:default}
+.pg i{color:var(--mute);font-style:normal;padding:0 2px}
+</style>
 <section class="recent">
- <h2>Mở gần đây</h2>
+ <div class="rhead"><h2>Mở gần đây</h2><span id="rCount"></span></div>
+ <div class="rtools" id="rTools" hidden>
+  <div class="rsearch"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+   <input id="rQ" type="search" placeholder="Tìm theo tên file" autocomplete="off" aria-label="Tìm kiếm trong Mở gần đây"><button id="rClear" aria-label="Xoá ô tìm kiếm" hidden>✕</button></div>
+  <select id="rType" aria-label="Loại file"><option value="all">Tất cả</option><option value="word">Word</option><option value="pdf">PDF</option><option value="excel">Excel</option></select>
+ </div>
  <div class="list" id="recent"></div>
+ <div class="pager" id="rPager" hidden>
+  <label>Hiển thị <select id="rSize" aria-label="Số tài liệu mỗi trang"><option>5</option><option>10</option><option>15</option><option>20</option></select> / trang</label>
+  <div class="pg" id="rPages" role="navigation" aria-label="Phân trang"></div>
+ </div>
  <p class="note">File .doc đời cũ: đọc và sửa được phần chữ và bảng, lưu lại thành .docx.</p>
  <p class="note" id="verRow" hidden>Phiên bản app: <b id="verNum"></b> · <button id="chkUpd" style="background:none;color:var(--g);font-weight:600;text-decoration:underline;padding:0 4px">Kiểm tra cập nhật</button></p>
 </section>
@@ -370,13 +401,43 @@ const tx=(mode,fn,st='f')=>new Promise(res=>{if(!db)return res(null);try{const t
 async function listRecent(){const all=await tx('readonly',s=>s.getAll())||[];return all.sort((a,b)=>b.t-a.t)}
 async function saveRecent(file,id,src){
  await tx('readwrite',s=>s.put({id,name:file.name,size:file.size,t:Date.now(),blob:file,src:src||null}));
- const all=await listRecent();for(const r of all.slice(8))await tx('readwrite',s=>s.delete(r.id));
+ const all=await listRecent();for(const r of all.slice(RECENT_MAX))await tx('readwrite',s=>s.delete(r.id));
 }
-async function drawRecent(){
- const all=await listRecent(),el=$('recent');
- if(!all.length){el.innerHTML='<div class="empty">Chưa có tài liệu nào. Nhấn <b>Mở tài liệu</b> để chọn file PDF, Word hoặc Excel trong máy.</div>';return}
- el.innerHTML=all.map(r=>{const k=kind(r.name);return `<div class="item"><button class="item" style="border:0;padding:0;background:none" data-open="${esc(r.id)}"><span class="badge b-${k}">${k.toUpperCase()}</span><span class="meta"><b>${esc(r.name)}</b><small>${size(r.size)} · ${when(r.t)}</small></span></button><button class="del" data-del="${esc(r.id)}" aria-label="Xoá khỏi danh sách">✕</button></div>`}).join('');
+/* Mở gần đây: tìm kiếm theo tên (không phân biệt dấu), lọc theo loại, phân trang */
+const RECENT_MAX=100,TYPES={word:['docx','doc'],pdf:['pdf'],excel:['xlsx','xls','csv']};
+let recentAll=[],rPage=1,rSize=5;
+try{const v=+localStorage.getItem('dr-rsize');if([5,10,15,20].includes(v))rSize=v}catch(e){}
+$('rSize').value=String(rSize);
+/* bỏ dấu từng ký tự (giữ nguyên độ dài để tô sáng đúng chỗ) */
+const fold=s=>[...s].map(c=>c==='đ'||c==='Đ'?'d':c.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().slice(0,1)||c).join('');
+function hl(name,q){
+ if(!q)return esc(name);const chars=[...name],f=fold(name),i=f.indexOf(q);
+ if(i<0)return esc(name);return esc(chars.slice(0,i).join(''))+'<mark>'+esc(chars.slice(i,i+q.length).join(''))+'</mark>'+esc(chars.slice(i+q.length).join(''));
 }
+async function drawRecent(){recentAll=await listRecent();renderRecent()}
+function renderRecent(){
+ const el=$('recent'),total=recentAll.length;
+ $('rTools').hidden=!total;$('rPager').hidden=!total;
+ if(!total){$('rCount').textContent='';el.innerHTML='<div class="empty">Chưa có tài liệu nào. Nhấn <b>Mở tài liệu</b> để chọn file PDF, Word hoặc Excel trong máy.</div>';return}
+ const q=fold($('rQ').value.trim()),type=$('rType').value;
+ $('rClear').hidden=!$('rQ').value;
+ const list=recentAll.filter(r=>(type==='all'||TYPES[type].includes(kind(r.name)))&&(!q||fold(r.name).includes(q)));
+ const pages=Math.max(1,Math.ceil(list.length/rSize));rPage=Math.min(Math.max(1,rPage),pages);
+ $('rCount').textContent=q||type!=='all'?`${list.length} / ${total} tài liệu`:`${total} tài liệu`;
+ if(!list.length){el.innerHTML='<div class="empty">Không có tài liệu nào khớp với tìm kiếm.</div>';$('rPages').innerHTML='';return}
+ el.innerHTML=list.slice((rPage-1)*rSize,rPage*rSize).map(r=>{const k=kind(r.name);return `<div class="item"><button class="item" style="border:0;padding:0;background:none" data-open="${esc(r.id)}"><span class="badge b-${k}">${k.toUpperCase()}</span><span class="meta"><b>${hl(r.name,q)}</b><small>${size(r.size)} · ${when(r.t)}</small></span></button><button class="del" data-del="${esc(r.id)}" aria-label="Xoá khỏi danh sách">✕</button></div>`}).join('');
+ /* nút trang: 1 … (trang-1) trang (trang+1) … cuối */
+ const nums=[...new Set([1,rPage-1,rPage,rPage+1,pages])].filter(n=>n>=1&&n<=pages).sort((a,b)=>a-b);
+ let html=`<button data-pg="${rPage-1}" aria-label="Trang trước"${rPage<=1?' disabled':''}>‹</button>`,prev=0;
+ for(const n of nums){if(n-prev>1)html+='<i>…</i>';html+=`<button data-pg="${n}"${n===rPage?' class="on" aria-current="page"':''}>${n}</button>`;prev=n}
+ html+=`<button data-pg="${rPage+1}" aria-label="Trang sau"${rPage>=pages?' disabled':''}>›</button>`;
+ $('rPages').innerHTML=pages>1?html:'';
+}
+$('rQ').addEventListener('input',()=>{rPage=1;renderRecent()});
+$('rClear').onclick=()=>{$('rQ').value='';rPage=1;renderRecent();$('rQ').focus()};
+$('rType').onchange=()=>{rPage=1;renderRecent()};
+$('rSize').onchange=e=>{rSize=+e.target.value;rPage=1;try{localStorage.setItem('dr-rsize',rSize)}catch(x){}renderRecent()};
+$('rPages').onclick=e=>{const b=e.target.closest('[data-pg]');if(!b||b.disabled)return;rPage=+b.dataset.pg;renderRecent();$('recent').closest('section').scrollIntoView({block:'start'})};
 $('recent').addEventListener('click',async e=>{
  const o=e.target.closest('[data-open]'),d=e.target.closest('[data-del]');
  if(d){await tx('readwrite',s=>s.delete(d.dataset.del));await tx('readwrite',s=>s.delete(d.dataset.del),'n');drawRecent();return}
